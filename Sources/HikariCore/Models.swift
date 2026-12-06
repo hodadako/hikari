@@ -75,6 +75,18 @@ public enum MenuBarIconStyle: String, Codable, CaseIterable, Identifiable, Senda
 
 public struct HikariSettings: Codable, Equatable, Sendable {
     public var selectedContentID: UUID?
+    /// An automatically installed wallpaper stays on the desktop until explicitly selected.
+    public var desktopOnlyStarterID: UUID?
+
+    public var permitsAutomaticLockSelection: Bool {
+        selectedContentID != nil && selectedContentID != desktopOnlyStarterID
+    }
+
+    public mutating func selectForPlayback(_ id: UUID) {
+        selectedContentID = id
+        playbackPreference = .playing
+        if desktopOnlyStarterID == id { desktopOnlyStarterID = nil }
+    }
     /// The last folder from which the user selected a video. The picker
     /// falls back to the user's home directory when this folder no longer
     /// exists.
@@ -137,6 +149,7 @@ public struct HikariSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case selectedContentID
+        case desktopOnlyStarterID
         case lastVideoPickerDirectoryPath
         case playbackPreference
         case scalingMode
@@ -163,6 +176,7 @@ public struct HikariSettings: Codable, Equatable, Sendable {
             UUID.self,
             forKey: .selectedContentID
         )
+        desktopOnlyStarterID = try values.decodeIfPresent(UUID.self, forKey: .desktopOnlyStarterID)
         lastVideoPickerDirectoryPath = try values.decodeIfPresent(
             String.self,
             forKey: .lastVideoPickerDirectoryPath

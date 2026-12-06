@@ -47,6 +47,8 @@ required_paths=(
   "${repository_root}/Sources/HikariNativeTool"
   "${repository_root}/Sources/HikariApp"
   "${repository_root}/Resources/Hikari-Info.plist"
+  "${repository_root}/Resources/Wallpapers/MidnightWindow.mp4"
+  "${repository_root}/Resources/Wallpapers/MidnightWindow.jpg"
   "${repository_root}/Resources/en.lproj"
   "${repository_root}/Resources/ko.lproj"
   "${repository_root}/Resources/Assets.xcassets/HikariIconDefault.imageset/hikari_new_icon.png"
@@ -172,6 +174,7 @@ plutil -insert CFBundleIconFile -string AppIcon "${app_path}/Contents/Info.plist
 
 ditto Resources/en.lproj "${resource_path}/en.lproj"
 ditto Resources/ko.lproj "${resource_path}/ko.lproj"
+ditto Resources/Wallpapers "${resource_path}/Wallpapers"
 ditto Resources/Assets.xcassets/HikariIconDefault.imageset/hikari_new_icon.png \
   "${resource_path}/HikariIconDefault.png"
 ditto Resources/Assets.xcassets/MenuBarIconHikari.imageset/hikari_menu_bar_icon.png \

@@ -65,6 +65,7 @@ final class AppModel: ObservableObject {
     private var hasStartedInitialPlayback = false
     private var isShuttingDown = false
     init() {
+        var starterError: String?
         do {
             let canonicalURL = try SharedContainer.applicationSupportRootURL(
                 directoryName: variant.applicationSupportDirectoryName
@@ -89,6 +90,17 @@ final class AppModel: ObservableObject {
                 }
             }
 
+            if predecessorURLs.isEmpty, let resources = Bundle.main.resourceURL {
+                do {
+                    try StarterWallpaper.installIfNeeded(
+                        root: canonicalURL,
+                        resources: resources.appendingPathComponent("Wallpapers"),
+                        title: NSLocalizedString("Midnight Window", comment: "Starter wallpaper title")
+                    )
+                } catch {
+                    starterError = error.localizedDescription
+                }
+            }
             let container = try SharedContainer(rootURL: canonicalURL)
             self.container = container
             self.settingsStore = SettingsStore(container: container)
@@ -214,7 +226,7 @@ final class AppModel: ObservableObject {
                 self?.shutdown()
             }
         }
-        let startupErrors = [libraryReadError, storageMigrationErrorMessage].compactMap { $0 }
+        let startupErrors = [libraryReadError, storageMigrationErrorMessage, starterError].compactMap { $0 }
         if !startupErrors.isEmpty { presentedError = startupErrors.joined(separator: "\n\n") }
         updateObservation = updateMonitor.objectWillChange.sink { [weak self] in
             self?.objectWillChange.send()
@@ -384,6 +396,14 @@ final class AppModel: ObservableObject {
     /// and its maintenance task after either success or failure.
     func applySelectedVideoToNativeLock() {
         guard !isApplyingUpdate, !isNativeLockWorking, let content = selectedContent else { return }
+        if settings.desktopOnlyStarterID == content.id {
+            settings.desktopOnlyStarterID = nil
+            do { try persistSettings() } catch {
+                settings.desktopOnlyStarterID = content.id
+                presentedError = error.localizedDescription
+                return
+            }
+        }
         if NativeLockOperatingSystemPolicy.current.writeBackend?.isUserAerials == true,
            settings.cancelledNativeLockPreparationIDs.contains(content.id) { return }
         if NativeLockOperatingSystemPolicy.current.writeBackend?.isUserAerials == true,
@@ -518,8 +538,7 @@ final class AppModel: ObservableObject {
                 throw error
             }
             contents = updated
-            settings.selectedContentID = content.id
-            settings.playbackPreference = .playing
+            settings.selectForPlayback(content.id)
             try persistSettings()
             reconcilePlayback()
             prepareNativeLockMediaIfNeeded(for: content)
@@ -537,8 +556,7 @@ final class AppModel: ObservableObject {
     }
 
     func select(_ content: LiveContent) {
-        settings.selectedContentID = content.id
-        settings.playbackPreference = .playing
+        settings.selectForPlayback(content.id)
         saveAndReconcile()
         prepareNativeLockMediaIfNeeded(for: content)
         scheduleNativeLockAutoApply()
@@ -551,6 +569,7 @@ final class AppModel: ObservableObject {
             nativeLockPreparationTasks[content.id]?.cancel()
             videoPreparationStates.removeValue(forKey: content.id)
             settings.favoriteContentIDs.remove(content.id)
+            if settings.desktopOnlyStarterID == content.id { settings.desktopOnlyStarterID = nil }
             settings.cancelledNativeLockPreparationIDs.remove(content.id)
             if settings.selectedContentID == content.id {
                 settings.selectedContentID = contents.first?.id
@@ -904,7 +923,7 @@ final class AppModel: ObservableObject {
     /// debounces automatic application on a supported user Aerial backend.
     /// A recovered active journal also resumes its eligible maintenance task.
     private func scheduleNativeLockAutoApply() {
-        guard !isApplyingUpdate, !isShuttingDown else { return }
+        guard !isApplyingUpdate, !isShuttingDown, settings.permitsAutomaticLockSelection else { return }
         // The saved journal can still describe the previous selection until Apply completes.
         if !autoApplyAvailable,
            NativeLockOperatingSystemPolicy.current.writeBackend?.isUserAerials == true,
@@ -937,6 +956,7 @@ final class AppModel: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             defer { self.nativeLockAutoApplyTask = nil }
             guard !self.isApplyingUpdate,
+                  self.settings.permitsAutomaticLockSelection,
                   !self.isShuttingDown,
                   self.nativeLockController.transactionReadError == nil,
                   self.nativeLockRecord == nil || self.canMaintainNativeLock,
