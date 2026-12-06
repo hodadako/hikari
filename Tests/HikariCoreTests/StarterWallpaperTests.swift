@@ -89,12 +89,39 @@ final class StarterWallpaperTests: XCTestCase {
         XCTAssertTrue(try fm.contentsOfDirectory(atPath: c.mediaDirectoryURL.path).isEmpty)
     }
 
-    func testMissingThumbnailRollsBackStaging() throws {
+    func testMissingThumbnailCanRetryAfterAppSavesSettings() throws {
         let broken = directory.appendingPathComponent("incomplete")
         try fm.createDirectory(at: broken, withIntermediateDirectories: true)
         try Data([1]).write(to: broken.appendingPathComponent("MidnightWindow.mp4"))
         XCTAssertThrowsError(try install(broken))
-        XCTAssertEqual(try fm.contentsOfDirectory(atPath: directory.path), ["incomplete"])
+        let container = try SharedContainer(rootURL: root)
+        XCTAssertFalse(fm.fileExists(atPath: container.contentsURL.path))
+        XCTAssertTrue(try fm.contentsOfDirectory(atPath: container.mediaDirectoryURL.path).isEmpty)
+        let store = SettingsStore(container: container)
+        var settings = store.load()
+        settings.pauseOnBattery = true
+        try store.save(settings)
+        // Simulate interruption after publishing the video but before the index.
+        let id = try XCTUnwrap(settings.selectedContentID)
+        try fm.copyItem(at: resources.appendingPathComponent("MidnightWindow.mp4"),
+                        to: container.mediaDirectoryURL.appendingPathComponent(id.uuidString + ".mp4"))
         XCTAssertTrue(try install())
+        XCTAssertEqual(store.load(), settings)
+        XCTAssertEqual(try ContentStore(container: container).load().first?.id, id)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: container.mediaDirectoryURL.path).count, 1)
+    }
+
+    func testUserLibraryCreatedDuringFailedInstallTakesPrecedence() throws {
+        XCTAssertThrowsError(try install(directory))
+        let container = try SharedContainer(rootURL: root)
+        let content = LiveContent(title: "User", relativePath: "Media/user.mp4", fileSize: 1,
+                                  duration: 2, width: 320, height: 180, codec: nil, thumbnailRelativePath: nil)
+        try ContentStore(container: container).save([content])
+        let settings = HikariSettings(selectedContentID: content.id, playbackPreference: .paused)
+        try SettingsStore(container: container).save(settings)
+        XCTAssertFalse(try install())
+        XCTAssertEqual(SettingsStore(container: container).load(), settings)
+        XCTAssertEqual(try ContentStore(container: container).load().map(\.id), [content.id])
+        XCTAssertTrue(try fm.contentsOfDirectory(atPath: container.mediaDirectoryURL.path).isEmpty)
     }
 }
