@@ -61,6 +61,9 @@ targets:
           - LockShortcutController.swift
           - ScreenSaverInstaller.swift
       - path: Resources/Assets.xcassets
+      - path: Resources/Wallpapers
+        type: folder
+        buildPhase: resources
       - path: Resources/en.lproj
         buildPhase: resources
       - path: Resources/ko.lproj

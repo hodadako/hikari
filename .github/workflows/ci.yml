@@ -186,6 +186,9 @@ jobs:
           test -x "${app_path}/Contents/MacOS/Hikari"
           test -x "${app_path}/Contents/MacOS/hikari-native-tool"
           test ! -d "${app_path}/Contents/PlugIns"
+          for asset in MidnightWindow.mp4 MidnightWindow.jpg; do
+            cmp "Resources/Wallpapers/${asset}" "${app_path}/Contents/Resources/Wallpapers/${asset}"
+          done
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "${app_path}/Contents/Info.plist")" = "Hikari"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app_path}/Contents/Info.plist")" = "com.hodadako.Hikari.NativeLocal"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${app_path}/Contents/Info.plist")" = "$(awk '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
