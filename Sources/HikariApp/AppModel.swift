@@ -45,6 +45,7 @@ final class AppModel: ObservableObject {
             as? String ?? "Development"
     )
     private var updateObservation: AnyCancellable?
+    private var playbackObservation: AnyCancellable?
     private lazy var appUpdateInstaller = AppUpdateInstaller()
     private lazy var wallpaperController = WallpaperController()
     private lazy var nativeLockController = NativeLockController(container: container)
@@ -216,6 +217,10 @@ final class AppModel: ObservableObject {
         let startupErrors = [libraryReadError, storageMigrationErrorMessage].compactMap { $0 }
         if !startupErrors.isEmpty { presentedError = startupErrors.joined(separator: "\n\n") }
         updateObservation = updateMonitor.objectWillChange.sink { [weak self] in
+            self?.objectWillChange.send()
+        }
+        // AVPlayer can start after reconcilePlayback has already refreshed the menu.
+        playbackObservation = wallpaperController.rendererPlaybackChanges.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
     }

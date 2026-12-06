@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import HikariCore
 
 /// Maintains one desktop-level window per connected display, with a temporary
@@ -29,6 +30,10 @@ final class WallpaperController {
     private var maintenanceTask: Task<Void, Never>?
     private(set) var scalingMode: ScalingMode = .fill
     private var wantsPlayback = false
+
+    var rendererPlaybackChanges: AnyPublisher<Bool, Never> {
+        renderer.$isPlaying.removeDuplicates().dropFirst().eraseToAnyPublisher()
+    }
 
     var isPlaying: Bool {
         guard wantsPlayback, renderer.currentURL != nil else {
