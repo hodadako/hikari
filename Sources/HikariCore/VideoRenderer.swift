@@ -166,12 +166,14 @@ public final class VideoRenderer: ObservableObject, PlaybackSession {
         timeControlObservation = player.observe(
             \.timeControlStatus,
             options: [.initial, .new]
-        ) { [weak self] player, _ in
-            let isPlaying = player.timeControlStatus == .playing
-            let status = String(describing: player.timeControlStatus)
-            let waitingReason = player.reasonForWaitingToPlay?.rawValue ?? "none"
+        ) { [weak self] _, _ in
             Task { @MainActor [weak self] in
-                self?.isPlaying = isPlaying
+                guard let self else { return }
+                // A newer click may have changed the player while this task was queued.
+                let currentStatus = self.player.timeControlStatus
+                self.isPlaying = currentStatus == .playing
+                let status = String(describing: currentStatus)
+                let waitingReason = self.player.reasonForWaitingToPlay?.rawValue ?? "none"
                 playbackLogger.debug(
                     "AVPlayer state=\(status, privacy: .public) waitingReason=\(waitingReason, privacy: .public)"
                 )

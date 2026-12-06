@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import HikariCore
 import XCTest
 
@@ -51,6 +52,34 @@ final class WallpaperControllerTests: XCTestCase {
             XCTAssertTrue(player.isMuted)
             previousWindows = Set(windows.map(\.windowNumber))
         }
+    }
+
+    func testPlaybackChangesReachMenuObserverAfterRepeatedResumes() async throws {
+        let player = try await preparePlayback()
+        let item = try XCTUnwrap(player.currentItem)
+        var changes: [Bool] = []
+        let observation = controller.rendererPlaybackChanges.sink { changes.append($0) }
+        defer { observation.cancel() }
+
+        for _ in 0..<8 {
+            changes.removeAll()
+            controller.pause()
+            XCTAssertEqual(changes, [false])
+            controller.play()
+            try await waitForPlayback(player: player)
+            XCTAssertEqual(changes.last, true)
+        }
+        for _ in 0..<10 {
+            controller.pause()
+            controller.play()
+        }
+        controller.pause()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(changes.last, false)
+        controller.play()
+        try await waitForPlayback(player: player)
+        XCTAssertEqual(changes.last, true)
+        XCTAssertTrue(player.currentItem === item)
     }
 
     func testPausedRecoveryDoesNotSeekOrResume() async throws {

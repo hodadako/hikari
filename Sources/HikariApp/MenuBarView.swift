@@ -9,6 +9,10 @@ struct MenuBarView: View {
     let onShowUpdates: () -> Void
     @State private var showingImporter = false
 
+    private var wantsPlayback: Bool {
+        model.settings.playbackPreference == .playing && model.selectedContent != nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             currentContentHeader
@@ -38,9 +42,9 @@ struct MenuBarView: View {
             } label: {
                 Label(
                     localized(
-                        model.isPlaying ? "Pause Wallpaper" : "Play Wallpaper"
+                        wantsPlayback ? "Pause Wallpaper" : "Play Wallpaper"
                     ),
-                    systemImage: model.isPlaying ? "pause" : "play"
+                    systemImage: wantsPlayback ? "pause" : "play"
                 )
             }
             .modifier(MenuRowHover())
@@ -78,14 +82,6 @@ struct MenuBarView: View {
                 Label("Settings…", systemImage: "gearshape")
             }
             .modifier(MenuRowHover())
-
-            HStack {
-                Label("Native Lock", systemImage: "lock")
-                ShortcutKeyCapsView(compact: true)
-                    .padding(.trailing, 8)
-            }
-            .foregroundStyle(.secondary)
-            .accessibilityElement(children: .combine)
 
             Divider()
                 .padding(.horizontal, 8)
@@ -126,7 +122,7 @@ struct MenuBarView: View {
                     Text(content.title)
                         .font(.headline)
                         .lineLimit(1)
-                    Text(model.isPlaying ? "Playing" : pauseStatus)
+                    Text(model.isPlaying ? localized("Playing") : pauseStatus)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
