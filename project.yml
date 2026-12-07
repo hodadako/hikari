@@ -12,8 +12,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
     ENABLE_HARDENED_RUNTIME: YES
-    CURRENT_PROJECT_VERSION: 34
-    MARKETING_VERSION: 0.5.13
+    CURRENT_PROJECT_VERSION: 35
+    MARKETING_VERSION: 1.0.0
 targets:
   HikariCore:
     type: framework.static
