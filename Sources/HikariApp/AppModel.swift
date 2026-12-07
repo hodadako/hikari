@@ -90,7 +90,7 @@ final class AppModel: ObservableObject {
                 }
             }
 
-            if predecessorURLs.isEmpty, let resources = Bundle.main.resourceURL {
+            if migrationError == nil, let resources = Bundle.main.resourceURL {
                 do {
                     try StarterWallpaper.installIfNeeded(
                         root: canonicalURL,
@@ -508,20 +508,6 @@ final class AppModel: ObservableObject {
     }
 
     func importVideo(from url: URL) async {
-        await importAndSelectVideo(from: url, bundledTitle: nil)
-    }
-
-    func chooseStarterWallpaper() async {
-        guard let url = Bundle.main.url(
-            forResource: "MidnightWindow", withExtension: "mp4", subdirectory: "Wallpapers"
-        ) else {
-            presentedError = NSLocalizedString("The built-in wallpaper could not be found.", comment: "")
-            return
-        }
-        await importAndSelectVideo(from: url, bundledTitle: NSLocalizedString("Midnight Window", comment: ""))
-    }
-
-    private func importAndSelectVideo(from url: URL, bundledTitle: String?) async {
         if let libraryReadError {
             presentedError = libraryReadError
             return
@@ -529,27 +515,17 @@ final class AppModel: ObservableObject {
         guard !isImporting else { return }
         isImporting = true
         defer { isImporting = false }
-        if bundledTitle == nil { rememberVideoPickerDirectory(for: url) }
-        let didAccess = bundledTitle == nil && url.startAccessingSecurityScopedResource()
+        rememberVideoPickerDirectory(for: url)
+        let didAccess = url.startAccessingSecurityScopedResource()
         defer {
             if didAccess { url.stopAccessingSecurityScopedResource() }
         }
 
         do {
-            let previousContents = contents
-            var content = try await importer.importVideo(
+            let content = try await importer.importVideo(
                 from: url,
-                existingContents: previousContents,
-                reuseExisting: bundledTitle != nil
+                existingContents: contents
             )
-            if previousContents.contains(where: { $0.id == content.id }) {
-                // A rename or deletion may have completed while the importer was reading.
-                if let current = contents.first(where: { $0.id == content.id }) {
-                    select(current)
-                }
-                return
-            }
-            if let bundledTitle { content.title = bundledTitle }
             let updated = contents + [content]
             do {
                 try contentStore.save(updated)

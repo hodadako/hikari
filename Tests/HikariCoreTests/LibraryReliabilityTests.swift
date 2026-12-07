@@ -79,16 +79,16 @@ final class LibraryReliabilityTests: XCTestCase {
             reads.append(url)
             return String(decoding: try Data(contentsOf: url), as: UTF8.self)
         }
-        XCTAssertNotNil(index.matchingContent(ofSize: 3, sha256: "abc", in: contents, hashFile: hash))
+        XCTAssertTrue(index.containsDuplicate(ofSize: 3, sha256: "abc", in: contents, hashFile: hash))
         XCTAssertEqual(reads, [smallURL])
         index.persistChanges()
         reads.removeAll()
         index = VideoHashIndex(container: container, contents: contents)
-        XCTAssertNotNil(index.matchingContent(ofSize: 3, sha256: "abc", in: contents, hashFile: hash))
+        XCTAssertTrue(index.containsDuplicate(ofSize: 3, sha256: "abc", in: contents, hashFile: hash))
         XCTAssertTrue(reads.isEmpty)
         try Data("xyz".utf8).write(to: smallURL, options: .atomic)
-        XCTAssertNil(index.matchingContent(ofSize: 3, sha256: "abc", in: contents, hashFile: hash))
-        XCTAssertNotNil(index.matchingContent(ofSize: 3, sha256: "xyz", in: contents, hashFile: hash))
+        XCTAssertFalse(index.containsDuplicate(ofSize: 3, sha256: "abc", in: contents, hashFile: hash))
+        XCTAssertTrue(index.containsDuplicate(ofSize: 3, sha256: "xyz", in: contents, hashFile: hash))
         XCTAssertEqual(reads, [smallURL])
     }
 
@@ -155,34 +155,15 @@ final class LibraryReliabilityTests: XCTestCase {
             reads.append(url)
             return SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined()
         }
-        XCTAssertNotNil(hashes.matchingContent(ofSize: saved.fileSize, sha256: digest, in: reopened, hashFile: hashFile))
+        XCTAssertTrue(hashes.containsDuplicate(ofSize: saved.fileSize, sha256: digest, in: reopened, hashFile: hashFile))
         XCTAssertTrue(reads.isEmpty)
 
         // Replacing the managed file must invalidate the imported digest, even at the same size.
         var replacement = original
         replacement[0] ^= 1
         try replacement.write(to: managedURL, options: .atomic)
-        XCTAssertNil(hashes.matchingContent(ofSize: saved.fileSize, sha256: digest, in: reopened, hashFile: hashFile))
+        XCTAssertFalse(hashes.containsDuplicate(ofSize: saved.fileSize, sha256: digest, in: reopened, hashFile: hashFile))
         XCTAssertEqual(reads, [managedURL])
-    }
-
-    func testChoosingBundledWallpaperReusesRenamedCopyAndCanRestoreAfterDeletion() async throws {
-        let url = root.appendingPathComponent("MidnightWindow.mov")
-        try await TestVideo.write(to: url)
-        let importer = VideoImporter(container: container)
-        let other = try makeItem("another video")
-        var added = try await importer.importVideo(from: url, existingContents: [other], reuseExisting: true)
-        added.title = "My rainy window"
-        try store.save([other, added])
-        let chosen = try await importer.importVideo(from: url, existingContents: store.load(), reuseExisting: true)
-        XCTAssertEqual(chosen.id, added.id)
-        XCTAssertEqual(chosen.title, "My rainy window")
-        XCTAssertEqual(try files.contentsOfDirectory(atPath: container.mediaDirectoryURL.path).count, 2)
-        let remaining = try store.delete(added, from: store.load())
-        let restored = try await importer.importVideo(from: url, existingContents: remaining, reuseExisting: true)
-        XCTAssertNotEqual(restored.id, added.id)
-        XCTAssertEqual(remaining.map(\.id), [other.id])
-        XCTAssertEqual(try files.contentsOfDirectory(atPath: container.mediaDirectoryURL.path).count, 2)
     }
 
     func testFailedMoveRemovesStagedCopyAndPreservesOriginal() async throws {
