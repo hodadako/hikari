@@ -15,7 +15,8 @@ on the desktop. This bundled silent 16-second 4K loop works offline. The initial
 selection leaves the Lock Screen alone. Choosing the video yourself from the menu
 uses the usual Lock Screen behavior. Updating to v1.0.0 also lists the movie once
 in existing libraries, reusing a matching copy and preserving the current selection
-and playback preference.
+and playback preference. If you deleted the movie in v0.5.13, it can appear once
+on upgrade. Deleting it in v1.0.0 keeps it out of your library on later launches.
 
 While Hikari is running, it checks for new releases automatically. Allow Hikari
 notifications in macOS to receive one alert per new version. Automatic checks are

@@ -151,12 +151,41 @@ final class StarterWallpaperTests: XCTestCase {
         let container = try SharedContainer(rootURL: root)
         let content = LiveContent(title: "User", relativePath: "Media/user.mp4", fileSize: 1,
                                   duration: 2, width: 320, height: 180, codec: nil, thumbnailRelativePath: nil)
-        try ContentStore(container: container).save([content])
+        let store = ContentStore(container: container)
+        try store.save([content])
+        let original = try XCTUnwrap(store.load().first)
         let settings = HikariSettings(selectedContentID: content.id, playbackPreference: .paused)
         try SettingsStore(container: container).save(settings)
-        XCTAssertFalse(try install())
+        let marker = root.appendingPathComponent(".midnight-window-pending")
+        XCTAssertThrowsError(try install(directory))
+        XCTAssertTrue(fm.fileExists(atPath: marker.path))
+        XCTAssertTrue(try install())
+        let items = try store.load()
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items.first, original)
+        XCTAssertEqual(items.last?.title, "Midnight Window")
         XCTAssertEqual(SettingsStore(container: container).load(), settings)
-        XCTAssertEqual(try ContentStore(container: container).load().map(\.id), [content.id])
-        XCTAssertTrue(try fm.contentsOfDirectory(atPath: container.mediaDirectoryURL.path).isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: marker.path))
+        XCTAssertFalse(try install())
+        XCTAssertEqual(try store.load(), items)
+    }
+
+    func testResumingAfterIndexPublicationHonorsSubsequentDeletion() throws {
+        XCTAssertTrue(try install())
+        let container = try SharedContainer(rootURL: root)
+        let store = ContentStore(container: container)
+        let items = try store.load()
+        let starter = try XCTUnwrap(items.first)
+        // Recreate an interruption after publishing the index and before saving the receipt.
+        let marker = root.appendingPathComponent(".midnight-window-pending")
+        try Data(starter.id.uuidString.utf8).write(to: marker)
+        try fm.removeItem(at: root.appendingPathComponent(".midnight-window-listed"))
+
+        XCTAssertFalse(try install(directory))
+        XCTAssertEqual(try store.load(), items)
+        XCTAssertFalse(fm.fileExists(atPath: marker.path))
+        _ = try store.delete(starter, from: items)
+        XCTAssertFalse(try install())
+        XCTAssertTrue(try store.load().isEmpty)
     }
 }

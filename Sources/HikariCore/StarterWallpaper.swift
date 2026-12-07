@@ -19,17 +19,30 @@ public enum StarterWallpaper {
         }
         let marker = root.appendingPathComponent(pending)
         let container = try SharedContainer(rootURL: root)
-        guard fm.fileExists(atPath: marker.path) else {
-            return try listInExistingLibrary(container, resources: resources, title: title, receipt: receipt)
+        let added: Bool
+        if fm.fileExists(atPath: marker.path) {
+            added = try resumeInstall(container, marker: marker, resources: resources, title: title)
+            try Data().write(to: receipt, options: .atomic)
+            try? fm.removeItem(at: marker)
+        } else {
+            added = try listInExistingLibrary(container, resources: resources, title: title)
+            try Data().write(to: receipt, options: .atomic)
         }
+        return added
+    }
+
+    private static func resumeInstall(
+        _ container: SharedContainer, marker: URL, resources: URL, title: String
+    ) throws -> Bool {
+        let fm = FileManager.default
+        let root = container.rootURL
         let token = try String(contentsOf: marker, encoding: .utf8)
         guard let id = UUID(uuidString: token) else { throw CocoaError(.fileReadCorruptFile) }
         let settings = SettingsStore(container: container).load()
         // A library saved by the user (including an empty one) takes precedence.
         guard !fm.fileExists(atPath: container.contentsURL.path),
               settings.selectedContentID == id, settings.desktopOnlyStarterID == id else {
-            try? fm.removeItem(at: marker)
-            return false
+            return try listInExistingLibrary(container, resources: resources, title: title, pendingID: id)
         }
 
         let staging = root.appendingPathComponent(".starter-\(UUID().uuidString)")
@@ -41,20 +54,19 @@ public enum StarterWallpaper {
         do {
             try fm.moveItem(at: staged.contentsURL, to: container.contentsURL)
         } catch CocoaError.fileWriteFileExists {
-            return false
+            return try listInExistingLibrary(container, resources: resources, title: title, pendingID: id)
         }
-        try Data().write(to: receipt, options: .atomic)
-        try? fm.removeItem(at: marker)
         return true
     }
 
     /// Add the built-in movie as a normal library row. Existing settings own the selection.
     private static func listInExistingLibrary(
-        _ container: SharedContainer, resources: URL, title: String, receipt: URL
+        _ container: SharedContainer, resources: URL, title: String, pendingID: UUID? = nil
     ) throws -> Bool {
         let fm = FileManager.default
         let store = ContentStore(container: container)
         let contents = try store.load()
+        if let pendingID, contents.contains(where: { $0.id == pendingID }) { return false }
         let source = resources.appendingPathComponent("MidnightWindow.mp4")
         let size = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size, size > 0 else { throw CocoaError(.fileReadCorruptFile) }
@@ -62,7 +74,6 @@ public enum StarterWallpaper {
         if contents.contains(where: { item in
             item.fileSize == Int64(size) && fm.contentsEqual(atPath: source.path, andPath: container.mediaURL(for: item).path)
         }) {
-            try Data().write(to: receipt, options: .atomic)
             return false
         }
         guard !contents.contains(where: { $0.id == upgradeID }) else { throw CocoaError(.fileWriteFileExists) }
@@ -77,7 +88,6 @@ public enum StarterWallpaper {
             updated.append(content)
             try store.save(updated)
         }
-        try Data().write(to: receipt, options: .atomic)
         return true
     }
 
