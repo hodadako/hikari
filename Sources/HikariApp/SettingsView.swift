@@ -102,6 +102,7 @@ private struct WelcomeView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(model.isImporting)
+            StarterWallpaperButton(model: model)
             Text("Your original file is never modified")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
@@ -172,6 +173,7 @@ private struct GeneralSettingsView: View {
                 ForEach(filteredContents) { content in
                     libraryRow(content)
                 }
+                StarterWallpaperButton(model: model)
                 Button { chooseVideo() } label: {
                     Label("Import Video…", systemImage: "plus")
                 }

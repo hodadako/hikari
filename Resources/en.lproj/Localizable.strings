@@ -242,3 +242,5 @@
 
 "Hikari could not read its library at %@. Check or restore this file, then reopen Hikari. Your videos are preserved. %@" = "Hikari could not read its library at %@. Check or restore this file, then reopen Hikari. Your videos are preserved. %@";
 "Midnight Window" = "Midnight Window";
+"Use Midnight Window" = "Use Midnight Window";
+"The built-in wallpaper could not be found." = "The built-in wallpaper could not be found.";

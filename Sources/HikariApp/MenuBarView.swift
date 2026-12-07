@@ -68,6 +68,7 @@ struct MenuBarView: View {
                 if !model.contents.isEmpty {
                     Divider()
                 }
+                StarterWallpaperButton(model: model)
                 Button("Import Video…") {
                     chooseVideo()
                 }
@@ -182,6 +183,19 @@ struct MenuBarView: View {
 
     private func localized(_ key: String) -> String {
         NSLocalizedString(key, comment: "")
+    }
+}
+
+struct StarterWallpaperButton: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Button {
+            Task { await model.chooseStarterWallpaper() }
+        } label: {
+            Label("Use Midnight Window", systemImage: "cloud.rain")
+        }
+        .disabled(model.isImporting)
     }
 }
 

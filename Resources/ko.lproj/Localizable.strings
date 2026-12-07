@@ -242,3 +242,5 @@
 
 "Hikari could not read its library at %@. Check or restore this file, then reopen Hikari. Your videos are preserved. %@" = "%@에서 Hikari 영상 목록을 읽을 수 없습니다. 파일을 확인하거나 복원한 뒤 Hikari를 다시 열어 주세요. 영상 파일은 보존되어 있습니다. %@";
 "Midnight Window" = "비 오는 밤의 창가";
+"Use Midnight Window" = "기본 영상 ‘비 오는 밤의 창가’ 사용";
+"The built-in wallpaper could not be found." = "앱에서 기본 영상 파일을 찾을 수 없습니다.";

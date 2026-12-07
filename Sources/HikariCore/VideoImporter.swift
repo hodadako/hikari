@@ -18,7 +18,8 @@ public final class VideoImporter {
 
     public func importVideo(
         from sourceURL: URL,
-        existingContents: [LiveContent]
+        existingContents: [LiveContent],
+        reuseExisting: Bool = false
     ) async throws -> LiveContent {
         guard let storageExtension = VideoFileSupport.storageFileExtension(
             for: sourceURL
@@ -30,7 +31,8 @@ public final class VideoImporter {
         defer { hashes.persistChanges() }
         let sourceStamp = try VideoHashIndex.FileStamp(at: sourceURL)
         let sourceHash = try Self.fileHash(at: sourceURL)
-        if hashes.containsDuplicate(ofSize: sourceStamp.size, sha256: sourceHash, in: existingContents) {
+        if let existing = hashes.matchingContent(ofSize: sourceStamp.size, sha256: sourceHash, in: existingContents) {
+            if reuseExisting { return existing }
             throw HikariError.duplicateContent
         }
 
@@ -62,7 +64,11 @@ public final class VideoImporter {
             let copyStamp = try VideoHashIndex.FileStamp(at: destinationURL)
             let copiedHash = try Self.fileHash(at: destinationURL)
             if (copyStamp.size != sourceStamp.size || copiedHash != sourceHash),
-               hashes.containsDuplicate(ofSize: copyStamp.size, sha256: copiedHash, in: existingContents) {
+               let existing = hashes.matchingContent(ofSize: copyStamp.size, sha256: copiedHash, in: existingContents) {
+                if reuseExisting {
+                    try fileManager.removeItem(at: destinationURL)
+                    return existing
+                }
                 throw HikariError.duplicateContent
             }
             hashes.remember(copiedHash, for: id, stamp: copyStamp)
@@ -193,10 +199,10 @@ struct VideoHashIndex {
         dirty = entries.count != saved.count
     }
 
-    mutating func containsDuplicate(
+    mutating func matchingContent(
         ofSize size: Int64, sha256: String, in contents: [LiveContent],
         hashFile: (URL) throws -> String = VideoImporter.fileHash
-    ) -> Bool {
+    ) -> LiveContent? {
         for item in contents {
             let media = container.mediaURL(for: item)
             guard let stamp = try? FileStamp(at: media), stamp.size == size else { continue }
@@ -204,9 +210,9 @@ struct VideoHashIndex {
                 guard let hash = try? hashFile(media) else { continue }
                 remember(hash, for: item.id, stamp: stamp)
             }
-            if entries[item.id.uuidString]?.sha256 == sha256 { return true }
+            if entries[item.id.uuidString]?.sha256 == sha256 { return item }
         }
-        return false
+        return nil
     }
 
     mutating func remember(_ hash: String, for id: UUID, stamp: FileStamp) {
