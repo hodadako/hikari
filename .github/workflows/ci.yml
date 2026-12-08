@@ -306,7 +306,7 @@ jobs:
             -o "${RUNNER_TEMP}/NativeLockMediaAudit"
 
   macos-27:
-    name: Build and test (xcode-27)
+    name: Build and test (macos-27)
     needs: metadata
     if: needs.metadata.result == 'success' && needs.metadata.outputs.docs_only != 'true'
     runs-on: xcode-27
