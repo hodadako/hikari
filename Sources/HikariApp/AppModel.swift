@@ -90,7 +90,7 @@ final class AppModel: ObservableObject {
                 }
             }
 
-            if predecessorURLs.isEmpty, let resources = Bundle.main.resourceURL {
+            if migrationError == nil, let resources = Bundle.main.resourceURL {
                 do {
                     try StarterWallpaper.installIfNeeded(
                         root: canonicalURL,

@@ -78,12 +78,47 @@ final class StarterWallpaperTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: resources.appendingPathComponent("MidnightWindow.mp4").path))
     }
 
-    func testExistingEmptyOrCorruptStorageIsUntouched() throws {
+    func testExistingLibraryListsStarterWithoutChangingSelectionOrPlayback() throws {
         let c = try SharedContainer(rootURL: root)
+        let store = ContentStore(container: c)
+        let other = LiveContent(title: "Old", relativePath: "Media/user.mp4", fileSize: 1,
+                                duration: 2, width: 320, height: 180, codec: nil, thumbnailRelativePath: nil)
+        try store.save([other])
+        try SettingsStore(container: c).save(HikariSettings(selectedContentID: other.id, playbackPreference: .paused))
+        let before = try Data(contentsOf: c.settingsURL)
+        XCTAssertTrue(try install())
+        let items = try store.load()
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items.first?.id, other.id)
+        let added = try XCTUnwrap(items.last)
+        XCTAssertEqual(added.title, "Midnight Window")
+        XCTAssertTrue(fm.fileExists(atPath: try XCTUnwrap(c.thumbnailURL(for: added)).path))
+        XCTAssertEqual(try Data(contentsOf: c.settingsURL), before)
         XCTAssertFalse(try install())
+        _ = try store.delete(added, from: items)
+        XCTAssertFalse(try install())
+        XCTAssertEqual(try store.load().map(\.id), [other.id])
+    }
+
+    func testPreviousVersionRenamedStarterIsRecognizedByFileContents() throws {
+        let c = try SharedContainer(rootURL: root)
+        let previous = c.mediaDirectoryURL.appendingPathComponent("user.mp4")
+        try fm.copyItem(at: resources.appendingPathComponent("MidnightWindow.mp4"), to: previous)
+        let size = try previous.resourceValues(forKeys: [.fileSizeKey]).fileSize!
+        let other = LiveContent(title: "My rainy night", relativePath: "Media/user.mp4", fileSize: Int64(size),
+                                duration: 16, width: 3840, height: 2160, codec: nil, thumbnailRelativePath: nil)
+        let store = ContentStore(container: c)
+        try store.save([other])
+        XCTAssertFalse(try install())
+        XCTAssertEqual(try store.load().map(\.id), [other.id])
+        XCTAssertEqual(try store.load().first?.title, "My rainy night")
+    }
+
+    func testCorruptStorageIsUntouched() throws {
+        let c = try SharedContainer(rootURL: root)
         let damaged = Data("partial".utf8)
         try damaged.write(to: c.contentsURL)
-        XCTAssertFalse(try install())
+        XCTAssertThrowsError(try install())
         XCTAssertEqual(try Data(contentsOf: c.contentsURL), damaged)
         XCTAssertFalse(fm.fileExists(atPath: c.settingsURL.path))
         XCTAssertTrue(try fm.contentsOfDirectory(atPath: c.mediaDirectoryURL.path).isEmpty)
@@ -116,12 +151,41 @@ final class StarterWallpaperTests: XCTestCase {
         let container = try SharedContainer(rootURL: root)
         let content = LiveContent(title: "User", relativePath: "Media/user.mp4", fileSize: 1,
                                   duration: 2, width: 320, height: 180, codec: nil, thumbnailRelativePath: nil)
-        try ContentStore(container: container).save([content])
+        let store = ContentStore(container: container)
+        try store.save([content])
+        let original = try XCTUnwrap(store.load().first)
         let settings = HikariSettings(selectedContentID: content.id, playbackPreference: .paused)
         try SettingsStore(container: container).save(settings)
-        XCTAssertFalse(try install())
+        let marker = root.appendingPathComponent(".midnight-window-pending")
+        XCTAssertThrowsError(try install(directory))
+        XCTAssertTrue(fm.fileExists(atPath: marker.path))
+        XCTAssertTrue(try install())
+        let items = try store.load()
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items.first, original)
+        XCTAssertEqual(items.last?.title, "Midnight Window")
         XCTAssertEqual(SettingsStore(container: container).load(), settings)
-        XCTAssertEqual(try ContentStore(container: container).load().map(\.id), [content.id])
-        XCTAssertTrue(try fm.contentsOfDirectory(atPath: container.mediaDirectoryURL.path).isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: marker.path))
+        XCTAssertFalse(try install())
+        XCTAssertEqual(try store.load(), items)
+    }
+
+    func testResumingAfterIndexPublicationHonorsSubsequentDeletion() throws {
+        XCTAssertTrue(try install())
+        let container = try SharedContainer(rootURL: root)
+        let store = ContentStore(container: container)
+        let items = try store.load()
+        let starter = try XCTUnwrap(items.first)
+        // Recreate an interruption after publishing the index and before saving the receipt.
+        let marker = root.appendingPathComponent(".midnight-window-pending")
+        try Data(starter.id.uuidString.utf8).write(to: marker)
+        try fm.removeItem(at: root.appendingPathComponent(".midnight-window-listed"))
+
+        XCTAssertFalse(try install(directory))
+        XCTAssertEqual(try store.load(), items)
+        XCTAssertFalse(fm.fileExists(atPath: marker.path))
+        _ = try store.delete(starter, from: items)
+        XCTAssertFalse(try install())
+        XCTAssertTrue(try store.load().isEmpty)
     }
 }
