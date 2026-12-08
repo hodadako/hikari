@@ -671,7 +671,7 @@ private struct AboutView: View {
                     String(
                         format: NSLocalizedString(
                             model.updateRequiresNativeLockRestore
-                                ? "Hikari will download and verify %@, restore the previous wallpaper, then replace the app and relaunch. If Restore fails or is cancelled, the update will stop. macOS 15 may request administrator approval."
+                                ? "Hikari will download and verify %@, restore the previous wallpaper, then replace the app and relaunch. If Restore fails or is cancelled, the update will stop."
                                 : "Hikari will download %@, replace the current app, and relaunch.",
                             comment: "App update confirmation message"
                         ),
