@@ -1,0 +1,62 @@
+name: HikariWallpaperPreview
+options:
+  deploymentTarget:
+    macOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ENABLE_DEBUG_DYLIB: NO
+targets:
+  HikariWallpaperPreview:
+    type: application
+    platform: macOS
+    sources: [Host]
+    info:
+      path: Generated/Host-Info.plist
+      properties:
+        CFBundleDisplayName: Hikari Wallpaper Preview
+        CFBundlePackageType: APPL
+        LSUIElement: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hodadako.Hikari.WallpaperPreview
+    dependencies:
+      - target: HikariWallpaperPreviewExtension
+        embed: false
+    postBuildScripts:
+      - name: Embed Wallpaper Extension
+        script: |
+          set -euo pipefail
+          destination="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Extensions"
+          mkdir -p "${destination}"
+          ditto "${BUILT_PRODUCTS_DIR}/HikariWallpaperPreviewExtension.appex" \
+            "${destination}/HikariWallpaperPreviewExtension.appex"
+        basedOnDependencyAnalysis: false
+  HikariWallpaperPreviewExtension:
+    type: extensionkit-extension
+    platform: macOS
+    sources:
+      - Extension
+      - path: ../../Resources/Wallpapers
+        type: folder
+        buildPhase: resources
+    info:
+      path: Generated/Extension-Info.plist
+      properties:
+        CFBundleDisplayName: Hikari Wallpaper Preview
+        CFBundlePackageType: "XPC!"
+        LSMinimumSystemVersion: "26.0"
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.wallpaper
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hodadako.Hikari.WallpaperPreview.Extension
+        ENABLE_APP_SANDBOX: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: Config/Extension.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Extension/WallpaperProtocol.h
+schemes:
+  HikariWallpaperPreview:
+    build:
+      targets:
+        HikariWallpaperPreview: all
