@@ -103,7 +103,7 @@ public final class VideoRenderer: ObservableObject, PlaybackSession {
         ) { [weak self] _ in
             Task { @MainActor in
                 self?.hasPlaybackError = true
-                self?.isPlaying = false
+                if self?.isPlaying == true { self?.isPlaying = false }
             }
         }
         loadStartedAt = ContinuousClock.now
@@ -125,7 +125,7 @@ public final class VideoRenderer: ObservableObject, PlaybackSession {
 
     public func pause() {
         player.pause()
-        isPlaying = false
+        if isPlaying { isPlaying = false }
     }
 
     public var currentTime: Double {
@@ -153,7 +153,7 @@ public final class VideoRenderer: ObservableObject, PlaybackSession {
         loadStartedAt = nil
         player.removeAllItems()
         currentURL = nil
-        isPlaying = false
+        if isPlaying { isPlaying = false }
         hasPlaybackError = false
         itemHealth.reset()
     }
@@ -171,7 +171,8 @@ public final class VideoRenderer: ObservableObject, PlaybackSession {
                 guard let self else { return }
                 // A newer click may have changed the player while this task was queued.
                 let currentStatus = self.player.timeControlStatus
-                self.isPlaying = currentStatus == .playing
+                let playing = currentStatus == .playing
+                if self.isPlaying != playing { self.isPlaying = playing }
                 let status = String(describing: currentStatus)
                 let waitingReason = self.player.reasonForWaitingToPlay?.rawValue ?? "none"
                 playbackLogger.debug(

@@ -75,12 +75,18 @@ final class MenuBarStatusItemController: NSObject {
         // Settings must not leave a second, transient menu-bar surface behind
         // while its independent window becomes key.
         popover.performClose(nil)
-        SettingsWindowPresenter.shared.show(model: model)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            SettingsWindowPresenter.shared.show(model: self.model)
+        }
     }
 
     func showUpdates() {
         popover.performClose(nil)
-        SettingsWindowPresenter.shared.show(model: model, section: .about)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            SettingsWindowPresenter.shared.show(model: self.model, section: .about)
+        }
     }
 
     @objc

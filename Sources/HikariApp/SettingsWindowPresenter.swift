@@ -20,7 +20,8 @@ final class SettingsWindowPresenter: NSObject {
     }
 
     func show(model: AppModel, section: SettingsSection? = nil) {
-        if let section { model.settingsSection = section }
+        guard !isTerminating else { return }
+        if let section, model.settingsSection != section { model.settingsSection = section }
         if let window = windowController?.window {
             installContentIfNeeded(in: window, model: model)
             configureTitle(of: window, model: model)

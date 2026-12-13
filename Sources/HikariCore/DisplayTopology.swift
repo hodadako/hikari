@@ -38,6 +38,13 @@ public struct WallpaperWindowPlan: Equatable, Hashable, Sendable {
         backingScaleFactor = descriptor.backingScaleFactor
         isMain = descriptor.isMain
     }
+
+    /// Menu-bar/Dock insets and main-display designation do not change the
+    /// desktop surface geometry. Keep the live layer for those updates.
+    public func requiresSurfaceLayout(comparedTo previous: WallpaperWindowPlan) -> Bool {
+        displayID != previous.displayID || frame != previous.frame
+            || backingScaleFactor != previous.backingScaleFactor
+    }
 }
 
 public struct DisplayTopologyDiff: Equatable, Sendable {
