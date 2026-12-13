@@ -46,6 +46,7 @@ final class AppModel: ObservableObject {
     )
     private var updateObservation: AnyCancellable?
     private var playbackObservation: AnyCancellable?
+    private let uiInvalidation = DeferredUIInvalidation()
     private lazy var appUpdateInstaller = AppUpdateInstaller()
     private lazy var wallpaperController = WallpaperController()
     private lazy var nativeLockController = NativeLockController(container: container)
@@ -229,11 +230,14 @@ final class AppModel: ObservableObject {
         let startupErrors = [libraryReadError, storageMigrationErrorMessage, starterError].compactMap { $0 }
         if !startupErrors.isEmpty { presentedError = startupErrors.joined(separator: "\n\n") }
         updateObservation = updateMonitor.objectWillChange.sink { [weak self] in
-            self?.objectWillChange.send()
+            self?.scheduleUIInvalidation()
+        }
+        wallpaperController.onDisplayAvailabilityChanged = { [weak self] in
+            self?.scheduleUIInvalidation()
         }
         // AVPlayer can start after reconcilePlayback has already refreshed the menu.
         playbackObservation = wallpaperController.rendererPlaybackChanges.sink { [weak self] _ in
-            self?.objectWillChange.send()
+            self?.scheduleUIInvalidation()
         }
     }
 
@@ -432,7 +436,7 @@ final class AppModel: ObservableObject {
                 self.isNativeLockWorking = false
                 self.nativeLockSelectionQueue.cancel()
             }
-            self.objectWillChange.send()
+            self.scheduleUIInvalidation()
         }
     }
 
@@ -448,7 +452,7 @@ final class AppModel: ObservableObject {
             presentedError = error.localizedDescription
         }
         isNativeLockWorking = false
-        objectWillChange.send()
+        scheduleUIInvalidation()
     }
 
     /// Shared throwing Restore path: update installation must never continue
@@ -482,7 +486,7 @@ final class AppModel: ObservableObject {
         } catch {
             presentedError = error.localizedDescription
         }
-        objectWillChange.send()
+        scheduleUIInvalidation()
     }
 
     var appIconImage: NSImage {
@@ -665,7 +669,7 @@ final class AppModel: ObservableObject {
         } catch {
             presentedError = error.localizedDescription
         }
-        objectWillChange.send()
+        scheduleUIInvalidation()
     }
 
     func setMenuBarIconStyle(_ style: MenuBarIconStyle) {
@@ -680,7 +684,7 @@ final class AppModel: ObservableObject {
         } catch {
             presentedError = error.localizedDescription
         }
-        objectWillChange.send()
+        scheduleUIInvalidation()
     }
 
     func importCustomAppIcon(from url: URL) {
@@ -695,7 +699,7 @@ final class AppModel: ObservableObject {
             settings.appIconStyle = .custom
             try persistSettings()
             applyApplicationIcon()
-            objectWillChange.send()
+            scheduleUIInvalidation()
         } catch {
             presentedError = error.localizedDescription
         }
@@ -713,7 +717,7 @@ final class AppModel: ObservableObject {
             settings.menuBarIconStyle = .custom
             normalizedMenuBarIconCache.removeAll()
             try persistSettings()
-            objectWillChange.send()
+            scheduleUIInvalidation()
         } catch {
             presentedError = error.localizedDescription
         }
@@ -861,7 +865,10 @@ final class AppModel: ObservableObject {
     }
 
     func shutdown() {
+        guard !isShuttingDown else { return }
         isShuttingDown = true
+        updateObservation?.cancel()
+        playbackObservation?.cancel()
         stateMonitor.stop()
         updateTask?.cancel()
         updateMonitor.stop()
@@ -882,6 +889,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // Forward computed/child-object changes only after the current UI update.
+    // @Published properties retain their normal synchronous semantics.
+    private func scheduleUIInvalidation() {
+        guard !isShuttingDown else { return }
+        uiInvalidation.request { [weak self] in
+            guard let self, !self.isShuttingDown else { return }
+            self.objectWillChange.send()
+        }
+    }
+
     private func reconcilePlayback() {
         let mediaURL = selectedMediaURL
         let hasContent = hasPlayableContent
@@ -898,7 +915,9 @@ final class AppModel: ObservableObject {
             isSleeping: stateMonitor.isSleeping,
             hasContent: hasContent
         )
-        pauseReasons = policy.pauseReasons
+        if pauseReasons != policy.pauseReasons {
+            pauseReasons = policy.pauseReasons
+        }
         if policy.shouldPlay {
             wallpaperController.setContent(url: playableURL, muted: settings.isMuted)
             wallpaperController.play()
@@ -906,7 +925,7 @@ final class AppModel: ObservableObject {
             wallpaperController.setContent(url: playableURL, muted: settings.isMuted)
             wallpaperController.pause()
         }
-        objectWillChange.send()
+        scheduleUIInvalidation()
     }
 
     private var autoApplyAvailable: Bool {
@@ -1114,7 +1133,7 @@ final class AppModel: ObservableObject {
                     }
                 )
             didPresentNativeMaintenanceError = false
-            objectWillChange.send()
+            scheduleUIInvalidation()
         } catch NativeLockMaintenanceDeferred.sessionTransition {
             // Re-locking is an expected deferral, not a damaged transaction.
             // The next unlock must start its own full settling interval.
