@@ -30,6 +30,7 @@ final class WallpaperController {
     private var maintenanceTask: Task<Void, Never>?
     private(set) var scalingMode: ScalingMode = .fill
     private var wantsPlayback = false
+    var onDisplayAvailabilityChanged: (() -> Void)?
 
     var rendererPlaybackChanges: AnyPublisher<Bool, Never> {
         renderer.$isPlaying.removeDuplicates().dropFirst().eraseToAnyPublisher()
@@ -115,6 +116,7 @@ final class WallpaperController {
 
     @discardableResult
     func synchronizeDisplayTopology() -> DisplayTopologyDiff {
+        let hadSessions = !sessions.isEmpty
         let descriptors = currentDisplayDescriptors()
         let newPlans = DisplayTopology.plans(for: descriptors)
         let diff = DisplayTopology.diff(from: plans, to: newPlans)
@@ -123,9 +125,13 @@ final class WallpaperController {
             removeSession(displayID: displayID)
         }
         for plan in diff.updated {
+            guard let previous = plans.first(where: { $0.displayID == plan.displayID }),
+                  plan.requiresSurfaceLayout(comparedTo: previous),
+                  let session = sessions[plan.displayID] else { continue }
             discardReplacement(displayID: plan.displayID)
-            guard let session = sessions[plan.displayID] else { continue }
-            session.window.setFrame(plan.frame, display: true, animate: false)
+            if previous.frame != plan.frame {
+                session.window.setFrame(plan.frame, display: true, animate: false)
+            }
             session.window.collectionBehavior = Self.wallpaperCollectionBehavior
             session.view.backingScaleFactor = plan.backingScaleFactor
             session.view.frame = session.window.contentView?.bounds ?? .zero
@@ -142,6 +148,9 @@ final class WallpaperController {
         }
 
         plans = newPlans
+        if hadSessions != !sessions.isEmpty {
+            onDisplayAvailabilityChanged?()
+        }
         return diff
     }
 
