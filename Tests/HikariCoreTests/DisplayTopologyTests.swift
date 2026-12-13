@@ -65,6 +65,28 @@ final class DisplayTopologyTests: XCTestCase {
         XCTAssertEqual(diff.updated.map(\.displayID), [1, 2])
     }
 
+    func testMetadataOnlyChangesDoNotRequireSurfaceLayout() {
+        let previous = WallpaperWindowPlan(descriptor: display(1, main: true))
+        let descriptor = DisplayDescriptor(
+            id: 1, frame: previous.frame, visibleFrame: previous.frame,
+            backingScaleFactor: previous.backingScaleFactor, isMain: false
+        )
+        let updated = WallpaperWindowPlan(descriptor: descriptor)
+        XCTAssertNotEqual(previous, updated)
+        XCTAssertFalse(updated.requiresSurfaceLayout(comparedTo: previous))
+    }
+
+    func testGeometryAndBackingScaleChangesRequireSurfaceLayout() {
+        let previous = WallpaperWindowPlan(descriptor: display(1))
+        XCTAssertTrue(WallpaperWindowPlan(descriptor: display(1, x: 50))
+            .requiresSurfaceLayout(comparedTo: previous))
+        XCTAssertTrue(WallpaperWindowPlan(descriptor: display(1, width: 2560))
+            .requiresSurfaceLayout(comparedTo: previous))
+        XCTAssertTrue(WallpaperWindowPlan(descriptor: display(1, scale: 1))
+            .requiresSurfaceLayout(comparedTo: previous))
+        XCTAssertFalse(previous.requiresSurfaceLayout(comparedTo: previous))
+    }
+
     func testDisplayRemovalAndAdditionAreDiffedByStableID() {
         let old = DisplayTopology.plans(for: [
             display(1, main: true), display(2, x: 1920), display(3, x: 4480)
