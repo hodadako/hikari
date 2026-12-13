@@ -4,7 +4,9 @@
   "timezone": "Asia/Seoul",
   "schedule": ["* * * * 1"],
   "prConcurrentLimit": 5,
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "automerge": false,
   "minimumReleaseAge": "3 days",
   "major": {
