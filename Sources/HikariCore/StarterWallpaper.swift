@@ -1,16 +1,53 @@
 import Foundation
 
-public enum StarterWallpaper {
-    private static let listed = ".midnight-window-listed"
-    // Reuse the same managed paths if an upgrade stops before committing the index.
-    private static let upgradeID = UUID(uuidString: "A98B7669-26C9-4102-922E-FFC811376633")!
-    private static let pending = ".midnight-window-pending"
+public struct StarterWallpaper {
+    private let asset: String
+    private let codec: String
+    private let upgradeID: UUID
+    private let key: String
+    private var listed: String { ".\(key)-listed" }
+    private var pending: String { ".\(key)-pending" }
+
+    private static let midnight = StarterWallpaper(
+        asset: "MidnightWindow", codec: "hvc1",
+        upgradeID: UUID(uuidString: "A98B7669-26C9-4102-922E-FFC811376633")!, key: "midnight-window"
+    )
+    private static let christmas = StarterWallpaper(
+        asset: "ChristmasWindow", codec: "hvc1",
+        upgradeID: UUID(uuidString: "41946433-3122-45AC-9443-6F4B62F77E19")!, key: "christmas-window"
+    )
+
+    /// Only the first installer can claim a new root. Finish interrupted installs first,
+    /// even if the local month has changed since the original selection.
+    public static func installBundled(
+        root: URL, resources: URL, midnightTitle: String, christmasTitle: String,
+        date: Date = Date(), timeZone: TimeZone = .current
+    ) throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let fm = FileManager.default
+        func isPending(_ item: StarterWallpaper) -> Bool {
+            fm.fileExists(atPath: root.appendingPathComponent(item.pending).path)
+        }
+        let december = calendar.component(.month, from: date) == 12
+        let christmasFirst = isPending(christmas) || (december && !isPending(midnight))
+        let winter = (christmas, christmasTitle)
+        let rain = (midnight, midnightTitle)
+        for (item, title) in christmasFirst ? [winter, rain] : [rain, winter] {
+            try item.install(root: root, resources: resources, title: title)
+        }
+    }
+
+    @discardableResult
+    public static func installIfNeeded(root: URL, resources: URL, title: String) throws -> Bool {
+        try midnight.install(root: root, resources: resources, title: title)
+    }
 
     /// Claim a fresh root with a small, durable installation record before copying
     /// the movie. An interrupted copy can resume without treating an empty user
     /// library as a new installation.
     @discardableResult
-    public static func installIfNeeded(root: URL, resources: URL, title: String) throws -> Bool {
+    private func install(root: URL, resources: URL, title: String) throws -> Bool {
         let fm = FileManager.default
         let receipt = root.appendingPathComponent(listed)
         if fm.fileExists(atPath: receipt.path) { return false }
@@ -31,7 +68,7 @@ public enum StarterWallpaper {
         return added
     }
 
-    private static func resumeInstall(
+    private func resumeInstall(
         _ container: SharedContainer, marker: URL, resources: URL, title: String
     ) throws -> Bool {
         let fm = FileManager.default
@@ -60,14 +97,14 @@ public enum StarterWallpaper {
     }
 
     /// Add the built-in movie as a normal library row. Existing settings own the selection.
-    private static func listInExistingLibrary(
+    private func listInExistingLibrary(
         _ container: SharedContainer, resources: URL, title: String, pendingID: UUID? = nil
     ) throws -> Bool {
         let fm = FileManager.default
         let store = ContentStore(container: container)
         let contents = try store.load()
         if let pendingID, contents.contains(where: { $0.id == pendingID }) { return false }
-        let source = resources.appendingPathComponent("MidnightWindow.mp4")
+        let source = resources.appendingPathComponent(asset + ".mp4")
         let size = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size, size > 0 else { throw CocoaError(.fileReadCorruptFile) }
         // Existing libraries may have a random ID, a localized title, or a user rename.
@@ -91,7 +128,7 @@ public enum StarterWallpaper {
         return true
     }
 
-    private static func installMedia(
+    private func installMedia(
         id: UUID, title: String, resources: URL, staging: URL, root: URL
     ) throws -> LiveContent {
         let fm = FileManager.default
@@ -106,11 +143,11 @@ public enum StarterWallpaper {
             try fm.copyItem(at: source, to: staging.appendingPathComponent(path))
             return Int64(size)
         }
-        let size = try copy("MidnightWindow.mp4", to: video)
-        _ = try copy("MidnightWindow.jpg", to: thumbnail)
+        let size = try copy(asset + ".mp4", to: video)
+        _ = try copy(asset + ".jpg", to: thumbnail)
         let content = LiveContent(
             id: id, title: title, relativePath: video, fileSize: size, duration: 16,
-            width: 3840, height: 2160, codec: "hvc1", thumbnailRelativePath: thumbnail
+            width: 3840, height: 2160, codec: codec, thumbnailRelativePath: thumbnail
         )
         for path in [video, thumbnail] {
             let source = staging.appendingPathComponent(path)
@@ -127,7 +164,7 @@ public enum StarterWallpaper {
         return content
     }
 
-    private static func claimNewLibrary(at root: URL) throws {
+    private func claimNewLibrary(at root: URL) throws {
         let fm = FileManager.default
         let staging = root.deletingLastPathComponent().appendingPathComponent(
             ".Hikari-Starter-\(UUID().uuidString)", isDirectory: true

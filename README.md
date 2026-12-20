@@ -10,15 +10,15 @@ A macOS menu bar app that turns your videos into live wallpapers for your deskto
 2. Move `Hikari.app` to Applications and open it.
 3. Open Hikari from the menu bar and choose **Change Content → Import Video…**. On macOS 26 and 27, choosing a video can also update the Lock Screen.
 
-Starting with v0.5.13, a fresh library opens with **Midnight Window** playing
-on the desktop. This bundled silent 16-second 4K loop works offline. The initial
-selection leaves the Lock Screen alone. Choosing the video yourself from the menu
-uses the usual Lock Screen behavior. Updating to v0.6.0 also lists the movie once
-in existing libraries, reusing a matching copy and preserving the current selection
-and playback preference. If you deleted the movie in v0.5.13, it can appear once
-on upgrade. Once setup finishes, deleting it keeps it out of your library on later
-launches. If Hikari reports a storage error during setup, it may add the movie
-again on the next launch.
+Hikari v0.6.3 includes two offline 16-second silent 4K loops. A new library
+starts with **Christmas Window** in December (local time) and **Midnight Window**
+the rest of the year. This first selection affects only the desktop. Selecting
+a video manually uses the usual Lock Screen behavior.
+
+Both videos are available year-round. Updates keep your selection and playback
+preference, reuse matching copies and add each bundled video once. After setup,
+deleting a video keeps it out of the library. An interrupted setup retries on
+the next launch.
 
 While Hikari is running, it checks for new releases automatically. Allow Hikari
 notifications in macOS to receive one alert per new version. Automatic checks are
