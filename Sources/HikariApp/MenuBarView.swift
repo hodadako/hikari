@@ -161,7 +161,7 @@ struct MenuBarView: View {
         if model.pauseReasons.contains(.sleep) {
             return localized("Display asleep")
         }
-        return localized("Ready")
+        return model.usesSystemWallpaper ? localized("System Wallpaper") : localized("Ready")
     }
 
     private func chooseVideo() {

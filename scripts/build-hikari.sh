@@ -197,7 +197,31 @@ do
 done
 iconutil --convert icns "${iconset_path}" --output "${resource_path}/AppIcon.icns"
 
-codesign --force --deep --sign - "${app_path}"
+if (( $(xcrun --sdk macosx --show-sdk-version | cut -d. -f1) >= 26 )); then
+  provider="${app_path}/Contents/Extensions/HikariWallpaper.appex"
+  provider_sources="Experiments/WallpaperExtension/Extension"
+  mkdir -p "${provider}/Contents/MacOS" "${provider}/Contents/Resources"
+  swiftc -parse-as-library -application-extension -D HIKARI_SYSTEM_WALLPAPER \
+    -target "${build_architecture}-apple-macosx26.0" \
+    -import-objc-header "${provider_sources}/WallpaperProtocol.h" \
+    "${provider_sources}"/*.swift Sources/HikariWallpaperExtension/SelectionReader.swift \
+    Sources/HikariCore/WallpaperSelection.swift -o "${provider}/Contents/MacOS/HikariWallpaper"
+  info="${provider}/Contents/Info.plist"
+  ditto Sources/HikariWallpaperExtension/Info.plist "${info}"
+  plutil -replace CFBundleDevelopmentRegion -string en "${info}"
+  plutil -replace CFBundleExecutable -string HikariWallpaper "${info}"
+  plutil -replace CFBundleName -string HikariWallpaper "${info}"
+  plutil -replace CFBundleIdentifier -string com.hodadako.Hikari.NativeLocal.Wallpaper "${info}"
+  plutil -replace CFBundleShortVersionString -string "${hikari_marketing_version}" "${info}"
+  plutil -replace CFBundleVersion -string "${hikari_build_number}" "${info}"
+  for language in ko en; do
+    ditto "Resources/${language}.lproj" "${provider}/Contents/Resources/${language}.lproj"
+  done
+  cp Resources/Wallpapers/MidnightWindow.{mp4,jpg} Experiments/WallpaperExtension/LICENSE-Phosphene.md "${provider}/Contents/Resources/"
+  codesign --force --sign - --entitlements Sources/HikariWallpaperExtension/Wallpaper.entitlements "${provider}"
+fi
+codesign --force --sign - "${app_path}/Contents/MacOS/hikari-native-tool"
+codesign --force --sign - "${app_path}"
 codesign --verify --deep --strict "${app_path}"
 
 mkdir -p "${install_directory}"

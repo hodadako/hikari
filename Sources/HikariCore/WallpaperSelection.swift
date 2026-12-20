@@ -1,0 +1,107 @@
+import Foundation
+
+/// One opt-in selection shared with the sandboxed wallpaper provider.
+/// No library index, original paths, titles or transaction files cross this boundary.
+public struct WallpaperSelection: Codable, Equatable, Sendable {
+    public let id: UUID?
+    public let fileExtension: String
+    public let paused: Bool
+    public let fit: Bool
+
+    public init(id: UUID?, fileExtension: String, paused: Bool, fit: Bool) {
+        self.id = id
+        self.fileExtension = fileExtension
+        self.paused = paused
+        self.fit = fit
+    }
+
+    public static let directoryName = "WallpaperExtension"
+    public static let manifest = "selection.json"
+
+    private var valid: Bool {
+        if id == nil { return fileExtension.isEmpty }
+        return (1...16).contains(fileExtension.count)
+            && fileExtension.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) }
+    }
+
+    public func video(in directory: URL) -> URL? {
+        guard valid, let id else { return nil }
+        return directory.appendingPathComponent(id.uuidString + "." + fileExtension)
+    }
+
+    public func poster(in directory: URL) -> URL? {
+        id.map { directory.appendingPathComponent($0.uuidString + "-poster.jpg") }
+    }
+
+    public static func read(in directory: URL) -> Self? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent(manifest)),
+              let value = try? JSONDecoder().decode(Self.self, from: data), value.valid else { return nil }
+        return value
+    }
+
+    #if !HIKARI_SYSTEM_WALLPAPER
+    /// Managed videos are immutable. Link first, then atomically publish the selection.
+    /// A link also lets an already-open player finish reading across a selection change.
+    /// Throws only before commit. A returned error means stale links need a cleanup retry.
+    @discardableResult
+    public func publish(in directory: URL, media: URL?, thumbnail: URL?) throws -> Error? {
+        let fm = FileManager.default
+        guard valid, (id == nil) == (media == nil) else { throw CocoaError(.fileWriteInvalidFileName) }
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let directoryInfo = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard directoryInfo.isDirectory == true, directoryInfo.isSymbolicLink != true else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        var created = [URL]()
+        func link(_ source: URL, _ destination: URL) throws {
+            let info = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true else {
+                throw CocoaError(.fileReadInvalidFileName)
+            }
+            if fm.fileExists(atPath: destination.path) {
+                let existing = try destination.resourceValues(forKeys: [.fileResourceIdentifierKey, .isSymbolicLinkKey])
+                let expected = try source.resourceValues(forKeys: [.fileResourceIdentifierKey])
+                guard existing.isSymbolicLink != true,
+                      let identifier = existing.fileResourceIdentifier,
+                      identifier.isEqual(expected.fileResourceIdentifier) else {
+                    throw CocoaError(.fileWriteFileExists)
+                }
+                return
+            }
+            try fm.linkItem(at: source, to: destination)
+            created.append(destination)
+        }
+        do {
+            if let media, let video = video(in: directory) { try link(media, video) }
+            if let thumbnail, let poster = poster(in: directory), fm.fileExists(atPath: thumbnail.path) {
+                try link(thumbnail, poster)
+            }
+            if Self.read(in: directory) != self {
+                try JSONEncoder().encode(self).write(to: directory.appendingPathComponent(Self.manifest), options: .atomic)
+            }
+        } catch {
+            for url in created { try? fm.removeItem(at: url) }
+            throw error
+        }
+        let keep = [video(in: directory), poster(in: directory)].compactMap { $0?.lastPathComponent }
+        let names: [String]
+        do {
+            names = try fm.contentsOfDirectory(atPath: directory.path)
+        } catch { return error }
+        var cleanupError: Error?
+        for name in names where !keep.contains(name) {
+            guard let uuid = UUID(uuidString: String(name.prefix(36))) else { continue }
+            let url = directory.appendingPathComponent(name)
+            let old = Self(id: uuid, fileExtension: url.pathExtension, paused: false, fit: false)
+            guard name == old.video(in: directory)?.lastPathComponent ||
+                  name == old.poster(in: directory)?.lastPathComponent else { continue }
+            do {
+                let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard info.isRegularFile == true, info.isSymbolicLink != true else { continue }
+                try fm.removeItem(at: url)
+            } catch { cleanupError = error }
+        }
+        return cleanupError
+    }
+    #endif
+}

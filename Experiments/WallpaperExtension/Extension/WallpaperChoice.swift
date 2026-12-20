@@ -3,14 +3,27 @@
 import Foundation
 
 struct PreviewWallpaper {
+    #if HIKARI_SYSTEM_WALLPAPER
+    static let identifier = "hikari-current"
+    private var name: String { NSLocalizedString("Current Hikari Video", comment: "System wallpaper choice") }
+    var poster: URL { SelectionReader.poster(fallback: thumbnail) }
+    #else
     static let identifier = "midnight-window"
+    private var name: String { "Midnight Window" }
+    var poster: URL { thumbnail }
+    #endif
 
     let video: URL
     let thumbnail: URL
 
     init?(bundle: Bundle = .main) {
-        guard let video = bundle.url(forResource: "MidnightWindow", withExtension: "mp4", subdirectory: "Wallpapers"),
-              let thumbnail = bundle.url(forResource: "MidnightWindow", withExtension: "jpg", subdirectory: "Wallpapers") else {
+        #if HIKARI_SYSTEM_WALLPAPER
+        let directory: String? = nil
+        #else
+        let directory: String? = "Wallpapers"
+        #endif
+        guard let video = bundle.url(forResource: "MidnightWindow", withExtension: "mp4", subdirectory: directory),
+              let thumbnail = bundle.url(forResource: "MidnightWindow", withExtension: "jpg", subdirectory: directory) else {
             return nil
         }
         self.video = video
@@ -22,9 +35,9 @@ struct PreviewWallpaper {
         let choiceID = ChoiceID(id: id, descriptor: .init(
             provider: provider, identifier: id, files: [video], configuration: Data(id.utf8)
         ))
-        let image = Thumbnail.image(url: thumbnail)
+        let image = Thumbnail.image(url: poster)
         let choice = Choice(
-            id: choiceID, provider: provider, identifier: id, name: "Midnight Window",
+            id: choiceID, provider: provider, identifier: id, name: name,
             localizedDescription: "Hikari", thumbnail: image, isDownloaded: true, options: []
         )
         let item = Item(id: choiceID, localizedName: choice.name, thumbnail: image, choice: choice)

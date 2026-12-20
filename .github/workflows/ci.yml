@@ -209,7 +209,15 @@ jobs:
               '
             done
           done
+          provider="${app_path}/Contents/Extensions/HikariWallpaper.appex"
+          test -x "${provider}/Contents/MacOS/HikariWallpaper"
+          xcrun lipo "${provider}/Contents/MacOS/HikariWallpaper" -verify_arch arm64 x86_64
+          test "$(/usr/libexec/PlistBuddy -c 'Print :EXAppExtensionAttributes:EXExtensionPointIdentifier' "${provider}/Contents/Info.plist")" = com.apple.wallpaper
+          cmp Resources/Wallpapers/MidnightWindow.mp4 "${provider}/Contents/Resources/MidnightWindow.mp4"
           codesign --force --deep --sign - "${app_path}"
+          codesign --force --sign - --entitlements Sources/HikariWallpaperExtension/Wallpaper.entitlements "${provider}"
+          codesign --force --sign - "${app_path}"
+          codesign -d --entitlements - --xml "${provider}" | python3 -c 'import plistlib,sys; assert plistlib.loads(sys.stdin.buffer.read())["com.apple.security.app-sandbox"] is True'
           codesign --verify --deep --strict "${app_path}"
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent \
@@ -351,6 +359,36 @@ jobs:
               '
             done
           done
+      - name: Verify system wallpaper model and sandboxed selection reader
+        run: |
+          set -euo pipefail
+          provider="${RUNNER_TEMP}/HikariSDK27/Build/Products/Debug/Hikari.app/Contents/Extensions/HikariWallpaper.appex"
+          base=Experiments/WallpaperExtension
+          common=Sources/HikariCore/WallpaperSelection.swift
+          reader=Sources/HikariWallpaperExtension/SelectionReader.swift
+          swiftc -parse-as-library -D HIKARI_SYSTEM_WALLPAPER "$common" "$reader" \
+            "$base/Extension/WallpaperRuntime.swift" "$base/Extension/WallpaperChoice.swift" \
+            "$base/Checks/SettingsModelSmoke.swift" -o "$RUNNER_TEMP/settings-smoke"
+          "$RUNNER_TEMP/settings-smoke" "$provider"
+          swiftc -parse-as-library "$common" "$base/Checks/SelectionSmoke.swift" -o "$RUNNER_TEMP/writer"
+          app="$RUNNER_TEMP/SelectionReader.app"
+          mkdir -p "$app/Contents/MacOS"
+          info="$app/Contents/Info.plist"
+          plutil -create xml1 "$info"
+          plutil -insert CFBundleIdentifier -string com.hodadako.Hikari.SelectionSmoke "$info"
+          plutil -insert CFBundleExecutable -string SelectionReader "$info"
+          plutil -insert CFBundlePackageType -string APPL "$info"
+          plutil -insert CFBundleVersion -string 1 "$info"
+          plutil -insert LSUIElement -bool YES "$info"
+          swiftc -parse-as-library -D HIKARI_SYSTEM_WALLPAPER "$common" "$reader" \
+            "$base/Checks/SelectionSmoke.swift" -o "$app/Contents/MacOS/SelectionReader"
+          codesign --force --sign - --entitlements Sources/HikariWallpaperExtension/Wallpaper.entitlements "$app"
+          "$RUNNER_TEMP/writer"
+          if ! "$app/Contents/MacOS/SelectionReader"; then
+            sleep 3
+            grep -hE '^  "(termination|exception|asi)"' ~/Library/Logs/DiagnosticReports/SelectionReader*.ips || true
+            exit 1
+          fi
       - name: Swift package tests
         run: swift test
       - name: Native Lock macOS 27 fixture transactions

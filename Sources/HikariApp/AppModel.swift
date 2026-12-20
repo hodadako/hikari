@@ -29,6 +29,69 @@ final class AppModel: ObservableObject {
     @Published var presentedError: String?
     @Published private(set) var videoPreparationStates: [UUID: VideoPreparationState] = [:]
 
+    @Published private(set) var usesSystemWallpaper = false
+    private static let systemWallpaperKey = "hikari.systemWallpaper.enabled"
+
+    var supportsSystemWallpaper: Bool {
+        [26, 27].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+            && FileManager.default.fileExists(atPath: Bundle.main.bundleURL
+                .appendingPathComponent("Contents/Extensions/HikariWallpaper.appex").path)
+    }
+
+    var canEnableSystemWallpaper: Bool {
+        supportsSystemWallpaper && !isApplyingUpdate && !isNativeLockWorking
+            && !nativeLockMaintenanceInProgress && !updateRequiresNativeLockRestore
+            && nativeLockController.transactionReadError == nil
+            && storageMigrationErrorMessage == nil && libraryReadError == nil
+    }
+
+    private func publishSystemWallpaper(enabled: Bool) throws {
+        let content = enabled ? selectedContent : nil
+        let media = content.map(container.mediaURL(for:))
+        let poster = content.flatMap(container.thumbnailURL(for:))
+        // Never expose arbitrary paths from a damaged or edited library index.
+        if let media, let content {
+            guard media.standardizedFileURL.deletingLastPathComponent().path == container.mediaDirectoryURL.path,
+                  media.deletingPathExtension().lastPathComponent == content.id.uuidString,
+                  poster == nil || poster?.standardizedFileURL.path == container.thumbnailsDirectoryURL
+                    .appendingPathComponent(content.id.uuidString + ".jpg").path else {
+                throw CocoaError(.fileReadInvalidFileName)
+            }
+        }
+        let selection = WallpaperSelection(
+            id: content?.id, fileExtension: media?.pathExtension ?? "",
+            paused: settings.playbackPreference != .playing || (settings.pauseOnBattery && stateMonitor.isOnBattery),
+            fit: settings.scalingMode == .fit
+        )
+        let directory = container.rootURL.appendingPathComponent(WallpaperSelection.directoryName)
+        if let cleanupError = try selection.publish(in: directory, media: media, thumbnail: poster) {
+            presentedError = cleanupError.localizedDescription
+        }
+    }
+
+    func setSystemWallpaper(_ enabled: Bool) {
+        guard enabled != usesSystemWallpaper, !isApplyingUpdate, !isShuttingDown else { return }
+        if enabled {
+            guard !isNativeLockWorking, !nativeLockMaintenanceInProgress else { return }
+            nativeLockRecord = nativeLockController.currentRecord()
+            guard canEnableSystemWallpaper else { return }
+        }
+        do {
+            try publishSystemWallpaper(enabled: enabled)
+        } catch {
+            presentedError = error.localizedDescription
+            return
+        }
+        nativeLockAutoApplyTask?.cancel()
+        nativeLockAutoApplyTask = nil
+        nativeLockSelectionQueue.cancel()
+        nativeLockPreparationTasks.values.forEach { $0.cancel() }
+        nativeRendererRefreshTask?.cancel()
+        usesSystemWallpaper = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.systemWallpaperKey)
+        reconcilePlayback()
+    }
+
     let variant = AppVariant.current
     let container: SharedContainer
 
@@ -212,6 +275,8 @@ final class AppModel: ObservableObject {
         settings.lockScreenPlaybackEnabled = false
         settings.lastKnownScreenSaverInstalled = false
         nativeLockRecord = nativeLockController.currentRecord()
+        usesSystemWallpaper = UserDefaults.standard.bool(forKey: Self.systemWallpaperKey)
+            && canEnableSystemWallpaper
         wasScreenLocked = stateMonitor.isScreenLocked
         updateNativeLockMaintenance()
         scheduleNativeLockAutoApply()
@@ -400,7 +465,7 @@ final class AppModel: ObservableObject {
     /// Prepares and applies the selected video, then refreshes the saved transaction
     /// and its maintenance task after either success or failure.
     func applySelectedVideoToNativeLock() {
-        guard !isApplyingUpdate, !isNativeLockWorking, let content = selectedContent else { return }
+        guard !usesSystemWallpaper, !isApplyingUpdate, !isNativeLockWorking, let content = selectedContent else { return }
         if settings.desktopOnlyStarterID == content.id {
             settings.desktopOnlyStarterID = nil
             do { try persistSettings() } catch {
@@ -901,6 +966,26 @@ final class AppModel: ObservableObject {
     }
 
     private func reconcilePlayback() {
+        // macOS owns both the desktop and lock surfaces. Lock/screen saver events
+        // stop the overlay but must not pause the system's lock screen video.
+        if usesSystemWallpaper {
+            wallpaperController.setContentAvailable(false)
+            let policy = PlaybackPolicy(
+                userWantsPlayback: settings.playbackPreference == .playing,
+                pauseOnBattery: settings.pauseOnBattery,
+                isOnBattery: stateMonitor.isOnBattery,
+                hasContent: selectedContent != nil
+            )
+            if pauseReasons != policy.pauseReasons { pauseReasons = policy.pauseReasons }
+            do {
+                try publishSystemWallpaper(enabled: true)
+            } catch {
+                // A deleted or invalid selection must never keep the previous movie live.
+                try? publishSystemWallpaper(enabled: false)
+                presentedError = error.localizedDescription
+            }
+            return
+        }
         let mediaURL = selectedMediaURL
         let hasContent = hasPlayableContent
         let playableURL = hasContent ? mediaURL : nil
@@ -943,7 +1028,7 @@ final class AppModel: ObservableObject {
     /// debounces automatic application on a supported user Aerial backend.
     /// A recovered active journal also resumes its eligible maintenance task.
     private func scheduleNativeLockAutoApply() {
-        guard !isApplyingUpdate, !isShuttingDown, settings.permitsAutomaticLockSelection else { return }
+        guard !usesSystemWallpaper, !isApplyingUpdate, !isShuttingDown, settings.permitsAutomaticLockSelection else { return }
         // The saved journal can still describe the previous selection until Apply completes.
         if !autoApplyAvailable,
            NativeLockOperatingSystemPolicy.current.writeBackend?.isUserAerials == true,
@@ -996,6 +1081,7 @@ final class AppModel: ObservableObject {
     /// transaction. The desktop selection stays immediate; the Lock Screen
     /// swap waits until this cache is atomically ready.
     private func prepareNativeLockMediaIfNeeded(for content: LiveContent) {
+        guard !usesSystemWallpaper else { return }
         guard !isApplyingUpdate, !isShuttingDown,
               !settings.cancelledNativeLockPreparationIDs.contains(content.id),
               NativeLockOperatingSystemPolicy.current.writeBackend?.isUserAerials == true,
@@ -1161,7 +1247,7 @@ final class AppModel: ObservableObject {
     }
 
     private var hasPlayableContent: Bool {
-        guard let mediaURL = selectedMediaURL else { return false }
+        guard !usesSystemWallpaper, let mediaURL = selectedMediaURL else { return false }
         return FileManager.default.fileExists(atPath: mediaURL.path)
     }
 

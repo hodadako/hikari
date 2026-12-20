@@ -243,3 +243,10 @@
 "Hikari could not read its library at %@. Check or restore this file, then reopen Hikari. Your videos are preserved. %@" = "%@에서 Hikari 영상 목록을 읽을 수 없습니다. 파일을 확인하거나 복원한 뒤 Hikari를 다시 열어 주세요. 영상 파일은 보존되어 있습니다. %@";
 "Midnight Window" = "비 오는 밤의 창가";
 "Christmas Window" = "크리스마스의 창가";
+"Current Hikari Video" = "현재 Hikari 영상";
+"System Wallpaper" = "시스템 배경화면";
+"Use Hikari Wallpaper Extension (Beta)" = "Hikari 배경화면 확장 사용(베타)";
+"Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off." = "시스템 설정의 배경화면과 화면 보호기에서 Hikari → 현재 Hikari 영상을 선택하세요. 이후 라이브러리에서 선택한 영상이 소리 없이 재생됩니다. 이 기능을 끄기 전에 다른 시스템 배경화면을 선택하세요.";
+"Open Wallpaper Settings…" = "배경화면 설정 열기…";
+"Restore your previous wallpaper below before switching to the extension." = "아래에서 이전 배경화면을 복원한 뒤 확장을 켜세요.";
+"Let macOS display the selected video instead of the desktop player. Only the current movie and thumbnail are shared with the extension." = "macOS가 선택한 영상을 직접 재생합니다. 확장에는 현재 영상과 썸네일만 공유됩니다.";

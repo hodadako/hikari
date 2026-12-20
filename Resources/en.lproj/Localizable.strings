@@ -243,3 +243,10 @@
 "Hikari could not read its library at %@. Check or restore this file, then reopen Hikari. Your videos are preserved. %@" = "Hikari could not read its library at %@. Check or restore this file, then reopen Hikari. Your videos are preserved. %@";
 "Midnight Window" = "Midnight Window";
 "Christmas Window" = "Christmas Window";
+"Current Hikari Video" = "Current Hikari Video";
+"System Wallpaper" = "System Wallpaper";
+"Use Hikari Wallpaper Extension (Beta)" = "Use Hikari Wallpaper Extension (Beta)";
+"Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off." = "Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off.";
+"Open Wallpaper Settings…" = "Open Wallpaper Settings…";
+"Restore your previous wallpaper below before switching to the extension." = "Restore your previous wallpaper below before switching to the extension.";
+"Let macOS display the selected video instead of the desktop player. Only the current movie and thumbnail are shared with the extension." = "Let macOS display the selected video instead of the desktop player. Only the current movie and thumbnail are shared with the extension.";

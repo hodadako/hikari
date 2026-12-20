@@ -8,12 +8,19 @@ final class PreviewSurface {
     let context: CAContext
     private let layer: CALayer
     private let player: AVPlayer
-    private let output: AVPlayerItemVideoOutput
+    private var output: AVPlayerItemVideoOutput?
     private var endObserver: NSObjectProtocol?
     private var tick: Timer?
     private var playing = false
     private var presentedFrames = 0
     private let isPreview: Bool
+    private var requestedActive = false
+    private var paused = false
+    #if HIKARI_SYSTEM_WALLPAPER
+    private var selection: WallpaperSelection?
+    private var monitor: Timer?
+    private var fallback: URL?
+    #endif
 
     init?(wallpaper: PreviewWallpaper, size: CGSize, displayID: UInt32?, isPreview: Bool) {
         let context = displayID.map { CAContext.remoteContext(options: ["displayId": $0]) }
@@ -31,26 +38,90 @@ final class PreviewSurface {
         CATransaction.flush()
         self.layer = layer
 
-        let item = AVPlayerItem(url: wallpaper.video)
+        self.player = AVPlayer()
+        player.isMuted = true
+        player.actionAtItemEnd = .pause
+        #if HIKARI_SYSTEM_WALLPAPER
+        fallback = wallpaper.thumbnail
+        refreshSelection()
+        #else
+        replaceMovie(wallpaper.video)
+        #endif
+        setActive(true)
+    }
+
+    private func replaceMovie(_ url: URL?) {
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
+        output = nil
+        player.replaceCurrentItem(with: nil)
+        guard let url, !isPreview else { return }
+        let item = AVPlayerItem(url: url)
         let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: String]()
         ])
         item.add(output)
         self.output = output
-        self.player = AVPlayer(playerItem: item)
-        player.isMuted = true
-        player.actionAtItemEnd = .pause
+        player.replaceCurrentItem(with: item)
         endObserver = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.rewind() }
         }
-        setActive(true)
     }
 
+    #if HIKARI_SYSTEM_WALLPAPER
+    private func refreshSelection() {
+        let next = SelectionReader.current()
+        guard next != selection else { return }
+        let changed = next?.id != selection?.id || next?.fileExtension != selection?.fileExtension
+        paused = next?.paused ?? true
+        selection = next
+        layer.contentsGravity = next?.fit == true ? .resizeAspect : .resizeAspectFill
+        if changed {
+            stopPlayback()
+            if let fallback {
+                layer.contents = WallpaperRuntime.thumbnail(at: SelectionReader.poster(fallback: fallback))
+                    ?? WallpaperRuntime.thumbnail(at: fallback)
+            }
+            let movie = SelectionReader.directory.flatMap { next?.video(in: $0) }
+            replaceMovie(movie)
+        }
+        reconcile()
+    }
+    #endif
+
     func setActive(_ active: Bool) {
-        let shouldPlay = active && !isPreview
+        requestedActive = active
+        #if HIKARI_SYSTEM_WALLPAPER
+        if active {
+            refreshSelection()
+            if monitor == nil && !isPreview {
+                let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refreshSelection() }
+                }
+                timer.tolerance = 0.15
+                RunLoop.main.add(timer, forMode: .common)
+                monitor = timer
+            }
+        } else {
+            monitor?.invalidate()
+            monitor = nil
+        }
+        #endif
+        reconcile()
+    }
+
+    private func stopPlayback() {
+        tick?.invalidate()
+        tick = nil
+        player.pause()
+        playing = false
+    }
+
+    private func reconcile() {
+        let shouldPlay = requestedActive && !isPreview && !paused && output != nil
         guard shouldPlay != playing else { return }
         playing = shouldPlay
         if shouldPlay {
@@ -62,9 +133,7 @@ final class PreviewSurface {
             RunLoop.main.add(timer, forMode: .common)
             tick = timer
         } else {
-            tick?.invalidate()
-            tick = nil
-            player.pause()
+            stopPlayback()
         }
     }
 
@@ -77,6 +146,7 @@ final class PreviewSurface {
     }
 
     private func showFrame() {
+        guard let output else { return }
         let time = output.itemTime(forHostTime: CACurrentMediaTime())
         guard output.hasNewPixelBuffer(forItemTime: time),
               let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil),
@@ -95,6 +165,9 @@ final class PreviewSurface {
     }
 
     deinit {
+        #if HIKARI_SYSTEM_WALLPAPER
+        monitor?.invalidate()
+        #endif
         tick?.invalidate()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         player.pause()
