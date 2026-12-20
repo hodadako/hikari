@@ -21,6 +21,86 @@ final class StarterWallpaperTests: XCTestCase {
         try StarterWallpaper.installIfNeeded(root: root, resources: source ?? resources, title: "Midnight Window")
     }
 
+    private func installBoth(_ month: Int, source: URL? = nil) throws {
+        let date = try XCTUnwrap(Calendar(identifier: .gregorian).date(from:
+            DateComponents(year: 2026, month: month, day: 15)))
+        try StarterWallpaper.installBundled(
+            root: root, resources: source ?? resources, midnightTitle: "Rain",
+            christmasTitle: "Snow", date: date
+        )
+    }
+
+    func testChristmasMediaMatchesLibraryMetadata() async throws {
+        try installBoth(12)
+        let c = try SharedContainer(rootURL: root)
+        let item = try XCTUnwrap(try ContentStore(container: c).load().first)
+        let asset = AVURLAsset(url: c.mediaURL(for: item))
+        let duration = try await asset.load(.duration)
+        let videos = try await asset.loadTracks(withMediaType: .video)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        let video = try XCTUnwrap(videos.first)
+        let size = try await video.load(.naturalSize)
+        let fps = try await video.load(.nominalFrameRate)
+        let formats = try await video.load(.formatDescriptions)
+        XCTAssertTrue(audio.isEmpty)
+        XCTAssertEqual(duration.seconds, item.duration)
+        XCTAssertEqual(size, CGSize(width: item.width, height: item.height))
+        XCTAssertEqual(fps, 30)
+        XCTAssertEqual(CMFormatDescriptionGetMediaSubType(try XCTUnwrap(formats.first)), kCMVideoCodecType_HEVC)
+        let thumbnail = try XCTUnwrap(c.thumbnailURL(for: item))
+        let image = try XCTUnwrap(CGImageSourceCreateWithURL(thumbnail as CFURL, nil))
+        XCTAssertNotNil(CGImageSourceCreateImageAtIndex(image, 0, nil))
+    }
+
+    func testDecemberDefaultsToSnowOnlyOnDesktop() throws {
+        try installBoth(12)
+        let c = try SharedContainer(rootURL: root)
+        let store = ContentStore(container: c)
+        let items = try store.load()
+        XCTAssertEqual(items.map(\.title), ["Snow", "Rain"])
+        let snow = try XCTUnwrap(items.first)
+        XCTAssertEqual(snow.codec, "hvc1")
+        let settings = SettingsStore(container: c).load()
+        XCTAssertEqual(settings.selectedContentID, snow.id)
+        XCTAssertFalse(settings.permitsAutomaticLockSelection)
+        try installBoth(1)
+        XCTAssertEqual(SettingsStore(container: c).load(), settings)
+        XCTAssertEqual(try store.load(), items)
+    }
+
+    func testJanuaryDefaultsToRainAndRespectsSnowDeletionInDecember() throws {
+        try installBoth(1)
+        let c = try SharedContainer(rootURL: root)
+        let store = ContentStore(container: c)
+        let items = try store.load()
+        XCTAssertEqual(items.map(\.title), ["Rain", "Snow"])
+        XCTAssertEqual(SettingsStore(container: c).load().selectedContentID, items.first?.id)
+        try store.save(Array(items.prefix(1)))
+        try installBoth(12)
+        XCTAssertEqual(try store.load().map(\.title), ["Rain"])
+    }
+
+    func testUpgradePreservesPauseAndDoesNotRestoreDeletedRain() throws {
+        XCTAssertTrue(try install())
+        let c = try SharedContainer(rootURL: root)
+        let settings = HikariSettings(selectedContentID: nil, playbackPreference: .paused)
+        try SettingsStore(container: c).save(settings)
+        try ContentStore(container: c).save([])
+        try installBoth(12)
+        try installBoth(12)
+        XCTAssertEqual(try ContentStore(container: c).load().map(\.title), ["Snow"])
+        XCTAssertEqual(SettingsStore(container: c).load(), settings)
+    }
+
+    func testInterruptedDecemberInstallResumesAcrossNewYear() throws {
+        XCTAssertThrowsError(try installBoth(12, source: directory.appendingPathComponent("missing")))
+        try installBoth(1)
+        let c = try SharedContainer(rootURL: root)
+        let items = try ContentStore(container: c).load()
+        XCTAssertEqual(items.map(\.title), ["Snow", "Rain"])
+        XCTAssertEqual(SettingsStore(container: c).load().selectedContentID, items.first?.id)
+    }
+
     func testFreshInstallSelectsPlayableOfflineVideoAndThumbnail() async throws {
         XCTAssertTrue(try install())
         let c = try SharedContainer(rootURL: root)

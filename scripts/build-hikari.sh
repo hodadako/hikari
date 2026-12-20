@@ -49,6 +49,8 @@ required_paths=(
   "${repository_root}/Resources/Hikari-Info.plist"
   "${repository_root}/Resources/Wallpapers/MidnightWindow.mp4"
   "${repository_root}/Resources/Wallpapers/MidnightWindow.jpg"
+  "${repository_root}/Resources/Wallpapers/ChristmasWindow.mp4"
+  "${repository_root}/Resources/Wallpapers/ChristmasWindow.jpg"
   "${repository_root}/Resources/en.lproj"
   "${repository_root}/Resources/ko.lproj"
   "${repository_root}/Resources/Assets.xcassets/HikariIconDefault.imageset/hikari_new_icon.png"

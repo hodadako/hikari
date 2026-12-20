@@ -186,7 +186,7 @@ jobs:
           test -x "${app_path}/Contents/MacOS/Hikari"
           test -x "${app_path}/Contents/MacOS/hikari-native-tool"
           test ! -d "${app_path}/Contents/PlugIns"
-          for asset in MidnightWindow.mp4 MidnightWindow.jpg; do
+          for asset in MidnightWindow.mp4 MidnightWindow.jpg ChristmasWindow.mp4 ChristmasWindow.jpg; do
             cmp "Resources/Wallpapers/${asset}" "${app_path}/Contents/Resources/Wallpapers/${asset}"
           done
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "${app_path}/Contents/Info.plist")" = "Hikari"

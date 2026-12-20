@@ -1286,3 +1286,10 @@ slash가 달라져 equality 검사가 실패했다.
 expected URL도 `isDirectory: true`로 구성해 resolver 계약과 맞췄다. 실제 migration은
 기존처럼 입력 URL을 `standardizedFileURL`로 정규화한 뒤 canonical/source 충돌을
 검사하며, 문자열 trailing slash에 의존하지 않는다.
+
+## 2026-12-20 겨울 배경화면 검증 환경
+
+- 제한된 실행 환경에서 Metal 장치와 AVFoundation 인코더를 사용할 수 없어
+  Swift CPU 렌더링과 FFmpeg HEVC 인코딩으로 4K 영상을 생성했다.
+- Command Line Tools 환경에 XCTest가 없어 설치 시나리오를 별도 Swift 실행 파일로
+  검증했다. 정식 테스트는 Xcode가 있는 환경에서 실행한다.

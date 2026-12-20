@@ -93,10 +93,11 @@ final class AppModel: ObservableObject {
 
             if migrationError == nil, let resources = Bundle.main.resourceURL {
                 do {
-                    try StarterWallpaper.installIfNeeded(
+                    try StarterWallpaper.installBundled(
                         root: canonicalURL,
                         resources: resources.appendingPathComponent("Wallpapers"),
-                        title: NSLocalizedString("Midnight Window", comment: "Starter wallpaper title")
+                        midnightTitle: NSLocalizedString("Midnight Window", comment: "Starter wallpaper title"),
+                        christmasTitle: NSLocalizedString("Christmas Window", comment: "Starter wallpaper title")
                     )
                 } catch {
                     starterError = error.localizedDescription
