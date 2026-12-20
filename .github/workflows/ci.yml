@@ -217,7 +217,7 @@ jobs:
           codesign --force --deep --sign - "${app_path}"
           codesign --force --sign - --entitlements Sources/HikariWallpaperExtension/Wallpaper.entitlements "${provider}"
           codesign --force --sign - "${app_path}"
-          codesign -d --entitlements - --xml "${provider}" | python3 -c 'import plistlib,sys; assert plistlib.load(sys.stdin.buffer)["com.apple.security.app-sandbox"] is True'
+          codesign -d --entitlements - --xml "${provider}" | python3 -c 'import plistlib,sys; assert plistlib.loads(sys.stdin.buffer.read())["com.apple.security.app-sandbox"] is True'
           codesign --verify --deep --strict "${app_path}"
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent \
