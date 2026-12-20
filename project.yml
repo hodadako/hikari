@@ -12,8 +12,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
     ENABLE_HARDENED_RUNTIME: YES
-    CURRENT_PROJECT_VERSION: 39
-    MARKETING_VERSION: 0.6.4
+    CURRENT_PROJECT_VERSION: 40
+    MARKETING_VERSION: 0.7.0
 targets:
   HikariCore:
     type: framework.static
@@ -50,6 +50,45 @@ targets:
         PRODUCT_NAME: hikari-native-tool
         MACOSX_DEPLOYMENT_TARGET: "15.0"
         SKIP_INSTALL: YES
+  HikariWallpaper:
+    type: extensionkit-extension
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - Experiments/WallpaperExtension/Extension
+      - Sources/HikariWallpaperExtension/SelectionReader.swift
+      - Sources/HikariCore/WallpaperSelection.swift
+      - path: Experiments/WallpaperExtension/LICENSE-Phosphene.md
+        buildPhase: resources
+      - path: Resources/Wallpapers/MidnightWindow.jpg
+        buildPhase: resources
+      - path: Resources/Wallpapers/MidnightWindow.mp4
+        buildPhase: resources
+      - path: Resources/en.lproj
+        buildPhase: resources
+      - path: Resources/ko.lproj
+        buildPhase: resources
+    info:
+      path: Sources/HikariWallpaperExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Hikari
+        CFBundlePackageType: "XPC!"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: "26.0"
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.wallpaper
+    settings:
+      base:
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
+        PRODUCT_BUNDLE_IDENTIFIER: com.hodadako.Hikari.NativeLocal.Wallpaper
+        ENABLE_APP_SANDBOX: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ENABLE_DEBUG_DYLIB: NO
+        SKIP_INSTALL: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIKARI_SYSTEM_WALLPAPER"
+        CODE_SIGN_ENTITLEMENTS: Sources/HikariWallpaperExtension/Wallpaper.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Experiments/WallpaperExtension/Extension/WallpaperProtocol.h
   Hikari:
     type: application
     platform: macOS
@@ -85,7 +124,16 @@ targets:
       - target: HikariNativeLock
       - target: HikariNativeTool
         embed: false
+      - target: HikariWallpaper
+        embed: false
     postBuildScripts:
+      - name: Embed Hikari Wallpaper Extension
+        script: |
+          set -eu
+          destination="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Extensions"
+          mkdir -p "${destination}"
+          ditto "${BUILT_PRODUCTS_DIR}/HikariWallpaper.appex" "${destination}/HikariWallpaper.appex"
+        basedOnDependencyAnalysis: false
       - name: Embed Hikari Native Tool
         script: |
           set -euo pipefail

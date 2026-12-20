@@ -159,7 +159,7 @@ private final class WallpaperHandler: NSObject, WallpaperExtensionXPCProtocol {
     }
 
     func snapshot(withId id: Any?, reply: @escaping (Any?, Error?) -> Void) {
-        guard let thumbnail = WallpaperRuntime.thumbnail(at: wallpaper.thumbnail),
+        guard let thumbnail = WallpaperRuntime.thumbnail(at: wallpaper.poster) ?? WallpaperRuntime.thumbnail(at: wallpaper.thumbnail),
               let snapshot = WallpaperRuntime.snapshotResponse(image: thumbnail) else {
             reply(nil, PreviewError.incompatibleHost)
             return

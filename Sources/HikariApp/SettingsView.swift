@@ -177,7 +177,7 @@ private struct GeneralSettingsView: View {
                 }
             }
 
-            preparationSection
+            if !model.usesSystemWallpaper { preparationSection }
 
             Section("Playback") {
                 Toggle(
@@ -201,6 +201,7 @@ private struct GeneralSettingsView: View {
                         set: model.setMuted
                     )
                 )
+                .disabled(model.usesSystemWallpaper)
             }
 
             Section("App Icon") {
@@ -261,7 +262,29 @@ private struct GeneralSettingsView: View {
                 .pickerStyle(.segmented)
             }
 
-            NativeLockStatusSection(model: model)
+            if model.supportsSystemWallpaper {
+                Section("System Wallpaper") {
+                    Toggle("Use Hikari Wallpaper Extension (Beta)", isOn: Binding(
+                        get: { model.usesSystemWallpaper }, set: model.setSystemWallpaper
+                    ))
+                    .disabled(model.isApplyingUpdate || (!model.usesSystemWallpaper && !model.canEnableSystemWallpaper))
+                    if model.usesSystemWallpaper {
+                        Text("Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Button("Open Wallpaper Settings…") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    } else if model.updateRequiresNativeLockRestore {
+                        Text("Restore your previous wallpaper below before switching to the extension.")
+                    } else {
+                        Text("Let macOS display the selected video instead of the desktop player. Only the current movie and thumbnail are shared with the extension.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if !model.usesSystemWallpaper { NativeLockStatusSection(model: model) }
         }
         .formStyle(.grouped)
         .task(id: searchQuery) {
