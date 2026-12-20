@@ -131,6 +131,56 @@ final class NativeLockGoldenGateTests: XCTestCase {
         }
     }
 
+    private func setDefaultOptions(_ options: [String: Any], format: PropertyListSerialization.PropertyListFormat = .binary) throws {
+        var dictionary = try indexDictionary()
+        var defaults = dictionary["SystemDefault"] as! [String: Any]
+        var linked = defaults["Linked"] as! [String: Any]
+        var content = linked["Content"] as! [String: Any]
+        content["EncodedOptionValues"] = try PropertyListSerialization.data(
+            fromPropertyList: options, format: format, options: 0
+        )
+        linked["Content"] = content
+        defaults["Linked"] = linked
+        dictionary["SystemDefault"] = defaults
+        try writeIndex(dictionary)
+    }
+
+    func testAppleDefaultPlacementPassesSafetyAndRoundTrips() throws {
+        try setDefaultOptions(["values": [String: Any]()])
+        let original = try bytes()
+        let snapshot = try manager.inspectStore()
+        XCTAssertGreaterThan(snapshot.linkedChoiceCount, 2)
+        var catalog = try JSONSerialization.jsonObject(with: original[1]) as! [String: Any]
+        catalog["version"] = 2
+        let bundled = root.appendingPathComponent("bundled.json")
+        try JSONSerialization.data(withJSONObject: catalog).write(to: bundled)
+        XCTAssertEqual(NativeLockSafetyInspector.evaluate(
+            operatingSystemVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1),
+            hasSelectedMedia: true, aerialManifestURL: bundled, aerialWallpaperIndexURL: index
+        ).state, .ready)
+        XCTAssertEqual(try bytes(), original)
+        let record = try apply()
+        XCTAssertTrue(try store.linkedWallpaperMappingMatches(transactionID: record.request.transactionID))
+        try restore(record)
+        XCTAssertEqual(try bytes(), original)
+    }
+
+    func testOnlyObservedEmptyOptionsAreAcceptedAsDefaultPlacement() throws {
+        let invalid: [[String: Any]] = [
+            [:], ["values": "invalid"], ["values": ["placement": [String: Any]()]],
+            ["values": ["placement": ["picker": ["_0": ["id": ""]]]]],
+            ["values": ["unknown": true]], ["values": [String: Any](), "unknown": true]
+        ]
+        for options in invalid {
+            try setDefaultOptions(options)
+            let before = try bytes()
+            XCTAssertThrowsError(try manager.inspectStore())
+            XCTAssertEqual(try bytes(), before)
+        }
+        try setDefaultOptions(["values": [String: Any]()], format: .xml)
+        XCTAssertThrowsError(try manager.inspectStore())
+    }
+
     func testMalformedPlacementAndMissingManifestAssetFailClosed() throws {
         let original = try bytes()
         var dictionary = try indexDictionary()

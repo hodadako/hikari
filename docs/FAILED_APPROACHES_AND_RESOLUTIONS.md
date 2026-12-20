@@ -1293,3 +1293,11 @@ expected URL도 `isDirectory: true`로 구성해 resolver 계약과 맞췄다. �
   Swift CPU 렌더링과 FFmpeg HEVC 인코딩으로 4K 영상을 생성했다.
 - Command Line Tools 환경에 XCTest가 없어 설치 시나리오를 별도 Swift 실행 파일로
   검증했다. 정식 테스트는 Xcode가 있는 환경에서 실행한다.
+
+## 2026-12-20 macOS 27에서 Aerial 재선택 후에도 남는 경고
+
+- 일반 Sequoia에서 Apple Aerial로 전환하면 제공자와 에셋 ID는 정상화되지만
+  기본 배치일 때 옵션 내부의 values가 비어 있을 수 있다. 재선택만으로 해결되지 않았다.
+- 복사본에 FillScreen을 넣으면 검사가 통과하는 것을 확인했다. 실제 시스템 파일에
+  임의 값을 추가하지 않고 검증기에서 관측된 기본 배치를 허용했다.
+- #98은 별도 실험 앱으로, 정식 앱의 Native Lock 검증 경로를 교체하지 않았다.
