@@ -211,7 +211,7 @@ jobs:
           done
           provider="${app_path}/Contents/Extensions/HikariWallpaper.appex"
           test -x "${provider}/Contents/MacOS/HikariWallpaper"
-          xcrun lipo -verify_arch arm64 x86_64 "${provider}/Contents/MacOS/HikariWallpaper"
+          xcrun lipo "${provider}/Contents/MacOS/HikariWallpaper" -verify_arch arm64 x86_64
           test "$(/usr/libexec/PlistBuddy -c 'Print :EXAppExtensionAttributes:EXExtensionPointIdentifier' "${provider}/Contents/Info.plist")" = com.apple.wallpaper
           cmp Resources/Wallpapers/MidnightWindow.mp4 "${provider}/Contents/Resources/MidnightWindow.mp4"
           codesign --force --deep --sign - "${app_path}"
@@ -371,12 +371,24 @@ jobs:
             "$base/Checks/SettingsModelSmoke.swift" -o "$RUNNER_TEMP/settings-smoke"
           "$RUNNER_TEMP/settings-smoke" "$provider"
           swiftc -parse-as-library "$common" "$base/Checks/SelectionSmoke.swift" -o "$RUNNER_TEMP/writer"
+          app="$RUNNER_TEMP/SelectionReader.app"
+          mkdir -p "$app/Contents/MacOS"
+          info="$app/Contents/Info.plist"
+          plutil -create xml1 "$info"
+          plutil -insert CFBundleIdentifier -string com.hodadako.Hikari.SelectionSmoke "$info"
+          plutil -insert CFBundleExecutable -string SelectionReader "$info"
+          plutil -insert CFBundlePackageType -string APPL "$info"
+          plutil -insert CFBundleVersion -string 1 "$info"
+          plutil -insert LSUIElement -bool YES "$info"
           swiftc -parse-as-library -D HIKARI_SYSTEM_WALLPAPER "$common" "$reader" \
-            "$base/Checks/SelectionSmoke.swift" -o "$RUNNER_TEMP/reader"
-          codesign --force --sign - --identifier com.hodadako.Hikari.SelectionSmoke \
-            --entitlements Sources/HikariWallpaperExtension/Wallpaper.entitlements "$RUNNER_TEMP/reader"
+            "$base/Checks/SelectionSmoke.swift" -o "$app/Contents/MacOS/SelectionReader"
+          codesign --force --sign - --entitlements Sources/HikariWallpaperExtension/Wallpaper.entitlements "$app"
           "$RUNNER_TEMP/writer"
-          "$RUNNER_TEMP/reader"
+          if ! "$app/Contents/MacOS/SelectionReader"; then
+            sleep 3
+            grep -hE '^  "(termination|exception|asi)"' ~/Library/Logs/DiagnosticReports/SelectionReader*.ips || true
+            exit 1
+          fi
       - name: Swift package tests
         run: swift test
       - name: Native Lock macOS 27 fixture transactions
