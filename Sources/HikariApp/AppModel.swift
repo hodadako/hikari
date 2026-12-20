@@ -63,8 +63,10 @@ final class AppModel: ObservableObject {
             paused: settings.playbackPreference != .playing || (settings.pauseOnBattery && stateMonitor.isOnBattery),
             fit: settings.scalingMode == .fit
         )
-        try selection.publish(in: container.rootURL.appendingPathComponent(WallpaperSelection.directoryName),
-                              media: media, thumbnail: poster)
+        let directory = container.rootURL.appendingPathComponent(WallpaperSelection.directoryName)
+        if let cleanupError = try selection.publish(in: directory, media: media, thumbnail: poster) {
+            presentedError = cleanupError.localizedDescription
+        }
     }
 
     func setSystemWallpaper(_ enabled: Bool) {

@@ -35,7 +35,7 @@ struct PreviewWallpaper {
         let choiceID = ChoiceID(id: id, descriptor: .init(
             provider: provider, identifier: id, files: [video], configuration: Data(id.utf8)
         ))
-        let image = Thumbnail.image(url: thumbnail)
+        let image = Thumbnail.image(url: poster)
         let choice = Choice(
             id: choiceID, provider: provider, identifier: id, name: name,
             localizedDescription: "Hikari", thumbnail: image, isDownloaded: true, options: []

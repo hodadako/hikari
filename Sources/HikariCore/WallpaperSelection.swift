@@ -42,7 +42,9 @@ public struct WallpaperSelection: Codable, Equatable, Sendable {
     #if !HIKARI_SYSTEM_WALLPAPER
     /// Managed videos are immutable. Link first, then atomically publish the selection.
     /// A link also lets an already-open player finish reading across a selection change.
-    public func publish(in directory: URL, media: URL?, thumbnail: URL?) throws {
+    /// Throws only before commit. A returned error means stale links need a cleanup retry.
+    @discardableResult
+    public func publish(in directory: URL, media: URL?, thumbnail: URL?) throws -> Error? {
         let fm = FileManager.default
         guard valid, (id == nil) == (media == nil) else { throw CocoaError(.fileWriteInvalidFileName) }
         try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -82,14 +84,24 @@ public struct WallpaperSelection: Codable, Equatable, Sendable {
             throw error
         }
         let keep = [video(in: directory), poster(in: directory)].compactMap { $0?.lastPathComponent }
-        // Also remove obsolete links left by a terminated previous process.
-        for name in try fm.contentsOfDirectory(atPath: directory.path) where !keep.contains(name) {
-            guard UUID(uuidString: String(name.prefix(36))) != nil,
-                  name.dropFirst(36).hasPrefix(".") || name.dropFirst(36) == "-poster.jpg" else { continue }
+        let names: [String]
+        do {
+            names = try fm.contentsOfDirectory(atPath: directory.path)
+        } catch { return error }
+        var cleanupError: Error?
+        for name in names where !keep.contains(name) {
+            guard let uuid = UUID(uuidString: String(name.prefix(36))) else { continue }
             let url = directory.appendingPathComponent(name)
-            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
-            try fm.removeItem(at: url)
+            let old = Self(id: uuid, fileExtension: url.pathExtension, paused: false, fit: false)
+            guard name == old.video(in: directory)?.lastPathComponent ||
+                  name == old.poster(in: directory)?.lastPathComponent else { continue }
+            do {
+                let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard info.isRegularFile == true, info.isSymbolicLink != true else { continue }
+                try fm.removeItem(at: url)
+            } catch { cleanupError = error }
         }
+        return cleanupError
     }
     #endif
 }
