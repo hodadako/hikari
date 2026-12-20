@@ -75,12 +75,14 @@ public enum NativeLockAerialCompatibility {
                       let decodedOptions = try PropertyListSerialization.propertyList(
                         from: options, options: [], format: nil
                       ) as? [String: Any],
-                      let values = decodedOptions["values"] as? [String: Any],
-                      let placement = values["placement"] as? [String: Any],
-                      let picker = placement["picker"] as? [String: Any],
-                      let selected = picker["_0"] as? [String: Any],
-                      let placementID = selected["id"] as? String,
-                      !placementID.isEmpty else {
+                      let values = decodedOptions["values"] as? [String: Any] else {
+                    throw NativeLockTransactionError.invalidWallpaperStore
+                }
+                // macOS 27.2.1 also writes a binary {values: {}} for Apple Aerials
+                // using the default placement. Keep these bytes intact for Restore.
+                let usesDefault = values.isEmpty && decodedOptions.count == 1
+                    && options.starts(with: "bplist00".utf8)
+                guard usesDefault || hasExplicitPlacement(values) else {
                     throw NativeLockTransactionError.invalidWallpaperStore
                 }
                 count += 1
@@ -89,5 +91,13 @@ public enum NativeLockAerialCompatibility {
         } else if let array = value as? [Any] {
             for child in array { try visit(child, assetIDs: assetIDs, count: &count) }
         }
+    }
+
+    private static func hasExplicitPlacement(_ values: [String: Any]) -> Bool {
+        guard let placement = values["placement"] as? [String: Any],
+              let picker = placement["picker"] as? [String: Any],
+              let selected = picker["_0"] as? [String: Any],
+              let placementID = selected["id"] as? String else { return false }
+        return !placementID.isEmpty
     }
 }

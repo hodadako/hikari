@@ -597,7 +597,10 @@ private struct NativeLockStatusSection: View {
         } header: {
             Text("Lock Screen")
         } footer: {
-            if backend != nil, report.state != .transactionPreserved {
+            if backend != nil, report.state != .transactionPreserved,
+               NativeLockUpgradeGuard.requiresRestoreBeforeMajorOperatingSystemUpdate(
+                   transactionPhase: model.nativeLockPhase
+               ) {
                 Text(
                     "Hikari uses macOS's native Lock Screen path. Restore an unfinished transaction before updating the app or macOS."
                 )

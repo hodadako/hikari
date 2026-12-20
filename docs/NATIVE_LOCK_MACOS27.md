@@ -44,6 +44,10 @@ Apple Silicon, macOS 27.2.1 (26B131), local Xcode 26.6/SDK 26.5:
 - All 54 observed Linked containers had `Type = linked`, one Aerial provider,
   a binary `{assetID: UUID}` configuration and binary placement options.
   Changing all those choices alone was insufficient for actual playback.
+- On 2026-12-20, selecting Sequoia Sunrise on macOS 27.2.1 produced two
+  Linked choices with a valid Apple asset ID and a binary plist containing
+  only an empty `values` dictionary. Hikari v0.6.4 accepts this default
+  alongside explicit placements. Missing or malformed options still fail.
 - Media/previews remain in `aerials/videos` and `aerials/thumbnails`. File
   ownership/permissions do not by themselves prove renderer access or TCC state.
 
