@@ -159,12 +159,18 @@ private final class WallpaperHandler: NSObject, WallpaperExtensionXPCProtocol {
     }
 
     func snapshot(withId id: Any?, reply: @escaping (Any?, Error?) -> Void) {
-        guard let thumbnail = WallpaperRuntime.thumbnail(at: wallpaper.poster) ?? WallpaperRuntime.thumbnail(at: wallpaper.thumbnail),
-              let snapshot = WallpaperRuntime.snapshotResponse(image: thumbnail) else {
-            reply(nil, PreviewError.incompatibleHost)
-            return
+        guard let id = WallpaperRuntime.surfaceID(id) else { reply(nil, PreviewError.invalidRequest); return }
+        Task { @MainActor in
+            // Use the poster already adopted by this surface, not a fresh
+            // manifest read that may refer to a different movie.
+            guard let thumbnail = ActivePreviews.surfaces[id]?.snapshotThumbnail
+                    ?? WallpaperRuntime.thumbnail(at: wallpaper.thumbnail),
+                  let snapshot = WallpaperRuntime.snapshotResponse(image: thumbnail) else {
+                reply(nil, PreviewError.incompatibleHost)
+                return
+            }
+            reply(snapshot, nil)
         }
-        reply(snapshot, nil)
     }
 
     // The preview has a single bundled movie. It doesn't manage user files,

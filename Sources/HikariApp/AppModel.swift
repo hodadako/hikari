@@ -45,6 +45,10 @@ final class AppModel: ObservableObject {
             && storageMigrationErrorMessage == nil && libraryReadError == nil
     }
 
+    private var systemWallpaperDirectory: URL {
+        container.rootURL.appendingPathComponent(WallpaperSelection.directoryName)
+    }
+
     private func publishSystemWallpaper(enabled: Bool) throws {
         let content = enabled ? selectedContent : nil
         let media = content.map(container.mediaURL(for:))
@@ -63,8 +67,7 @@ final class AppModel: ObservableObject {
             paused: settings.playbackPreference != .playing || (settings.pauseOnBattery && stateMonitor.isOnBattery),
             fit: settings.scalingMode == .fit
         )
-        let directory = container.rootURL.appendingPathComponent(WallpaperSelection.directoryName)
-        if let cleanupError = try selection.publish(in: directory, media: media, thumbnail: poster) {
+        if let cleanupError = try selection.publish(in: systemWallpaperDirectory, media: media, thumbnail: poster) {
             presentedError = cleanupError.localizedDescription
         }
     }
@@ -275,8 +278,20 @@ final class AppModel: ObservableObject {
         settings.lockScreenPlaybackEnabled = false
         settings.lastKnownScreenSaverInstalled = false
         nativeLockRecord = nativeLockController.currentRecord()
-        usesSystemWallpaper = UserDefaults.standard.bool(forKey: Self.systemWallpaperKey)
-            && canEnableSystemWallpaper
+        let prefersSystemWallpaper = UserDefaults.standard.bool(forKey: Self.systemWallpaperKey)
+        usesSystemWallpaper = prefersSystemWallpaper && canEnableSystemWallpaper
+        var withdrawalError: String?
+        // A launch that cannot use the extension must not leave its old export
+        // live. Withdrawal does not require a readable library or lock state.
+        if !usesSystemWallpaper,
+           prefersSystemWallpaper || FileManager.default.fileExists(atPath: systemWallpaperDirectory.path) {
+            do {
+                try publishSystemWallpaper(enabled: false)
+                withdrawalError = presentedError
+            } catch {
+                withdrawalError = error.localizedDescription
+            }
+        }
         wasScreenLocked = stateMonitor.isScreenLocked
         updateNativeLockMaintenance()
         scheduleNativeLockAutoApply()
@@ -293,7 +308,8 @@ final class AppModel: ObservableObject {
                 self?.shutdown()
             }
         }
-        let startupErrors = [libraryReadError, storageMigrationErrorMessage, starterError].compactMap { $0 }
+        let startupErrors = [libraryReadError, storageMigrationErrorMessage, starterError, withdrawalError]
+            .compactMap { $0 }
         if !startupErrors.isEmpty { presentedError = startupErrors.joined(separator: "\n\n") }
         updateObservation = updateMonitor.objectWillChange.sink { [weak self] in
             self?.scheduleUIInvalidation()
@@ -635,6 +651,12 @@ final class AppModel: ObservableObject {
     func delete(_ content: LiveContent) {
         guard libraryReadError == nil else { return }
         do {
+            if let cleanupError = try WallpaperSelection.withdrawIfSelected(content.id, in: systemWallpaperDirectory) {
+                presentedError = cleanupError.localizedDescription
+            }
+            // Reconcile the committed library even if the preferences write
+            // fails. If the index write fails, the item is still in the library.
+            defer { reconcilePlayback() }
             contents = try contentStore.delete(content, from: contents)
             nativeLockPreparationTasks[content.id]?.cancel()
             videoPreparationStates.removeValue(forKey: content.id)
@@ -645,7 +667,6 @@ final class AppModel: ObservableObject {
                 settings.selectedContentID = contents.first?.id
             }
             try persistSettings()
-            reconcilePlayback()
         } catch {
             presentedError = error.localizedDescription
         }
@@ -980,9 +1001,16 @@ final class AppModel: ObservableObject {
             do {
                 try publishSystemWallpaper(enabled: true)
             } catch {
-                // A deleted or invalid selection must never keep the previous movie live.
-                try? publishSystemWallpaper(enabled: false)
-                presentedError = error.localizedDescription
+                // Do not silently hide a failed withdrawal when an export
+                // could still be active in System Settings.
+                let publishError = error.localizedDescription
+                do {
+                    try publishSystemWallpaper(enabled: false)
+                } catch {
+                    presentedError = [publishError, error.localizedDescription].joined(separator: "\n\n")
+                    return
+                }
+                presentedError = publishError
             }
             return
         }

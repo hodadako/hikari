@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreGraphics
 import CoreVideo
 import OSLog
 import QuartzCore
@@ -16,6 +17,7 @@ final class PreviewSurface {
     private let isPreview: Bool
     private var requestedActive = false
     private var paused = false
+    private(set) var snapshotThumbnail: CGImage?
     #if HIKARI_SYSTEM_WALLPAPER
     private var selection: WallpaperSelection?
     private var monitor: Timer?
@@ -32,7 +34,9 @@ final class PreviewSurface {
         let layer = CALayer()
         layer.frame = CGRect(origin: .zero, size: size)
         layer.contentsGravity = .resizeAspectFill
-        layer.contents = WallpaperRuntime.thumbnail(at: wallpaper.thumbnail)
+        let thumbnail = WallpaperRuntime.thumbnail(at: wallpaper.thumbnail)
+        layer.contents = thumbnail
+        snapshotThumbnail = thumbnail
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
         context.layer = layer
         CATransaction.flush()
@@ -82,8 +86,9 @@ final class PreviewSurface {
         if changed {
             stopPlayback()
             if let fallback {
-                layer.contents = WallpaperRuntime.thumbnail(at: SelectionReader.poster(fallback: fallback))
-                    ?? WallpaperRuntime.thumbnail(at: fallback)
+                let poster = SelectionReader.poster(for: next, fallback: fallback)
+                snapshotThumbnail = WallpaperRuntime.thumbnail(at: poster) ?? WallpaperRuntime.thumbnail(at: fallback)
+                layer.contents = snapshotThumbnail
             }
             let movie = SelectionReader.directory.flatMap { next?.video(in: $0) }
             replaceMovie(movie)

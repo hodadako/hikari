@@ -22,7 +22,11 @@ enum SelectionReader {
     }
 
     static func poster(fallback: URL) -> URL {
-        guard let directory, let url = current()?.poster(in: directory),
+        poster(for: current(), fallback: fallback)
+    }
+
+    static func poster(for selection: WallpaperSelection?, fallback: URL) -> URL {
+        guard let directory, let url = selection?.poster(in: directory),
               FileManager.default.isReadableFile(atPath: url.path) else { return fallback }
         return url
     }
