@@ -359,6 +359,15 @@ jobs:
               '
             done
           done
+      - name: Verify wallpaper orientation, selection changes and preview lifecycle
+        run: |
+          set -euo pipefail
+          base=Experiments/WallpaperExtension
+          swiftc -parse-as-library -D HIKARI_SYSTEM_WALLPAPER -target arm64-apple-macos26.0 \
+            Sources/HikariCore/WallpaperSelection.swift Sources/HikariWallpaperExtension/SelectionReader.swift \
+            "$base/Extension/WallpaperRuntime.swift" "$base/Extension/WallpaperPlayback.swift" \
+            "$base/Checks/PlaybackSmoke.swift" -o "$RUNNER_TEMP/playback-smoke"
+          "$RUNNER_TEMP/playback-smoke"
       - name: Verify system wallpaper model and sandboxed selection reader
         run: |
           set -euo pipefail

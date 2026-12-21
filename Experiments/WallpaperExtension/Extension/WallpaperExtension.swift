@@ -1,6 +1,7 @@
 import ExtensionFoundation
 import Foundation
 import OSLog
+import QuartzCore
 import Security
 
 private let logger = Logger(subsystem: "com.hodadako.Hikari.WallpaperPreview", category: "WallpaperExtension")
@@ -136,6 +137,8 @@ private final class WallpaperHandler: NSObject, WallpaperExtensionXPCProtocol {
                 return
             }
             ActivePreviews.surfaces[id] = surface
+            surface.setActive(true)
+            CATransaction.flush()
             logger.notice("Created wallpaper surface, preview=\(isPreview)")
             reply(response, nil)
         }
@@ -153,7 +156,7 @@ private final class WallpaperHandler: NSObject, WallpaperExtensionXPCProtocol {
     func invalidate(withId id: Any?, reply: @escaping (Error?) -> Void) {
         guard let id = WallpaperRuntime.surfaceID(id) else { reply(PreviewError.invalidRequest); return }
         Task { @MainActor in
-            ActivePreviews.surfaces.removeValue(forKey: id)
+            ActivePreviews.surfaces.removeValue(forKey: id)?.setActive(false)
             reply(nil)
         }
     }

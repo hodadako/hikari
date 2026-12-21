@@ -25,6 +25,22 @@ The preview checks the host major version, the Apple signature of XPC callers, a
 
 The WallpaperExtensionKit protocol and archive format were adapted from [Phosphene](https://github.com/muqiralabs/phosphene-livewallpaper/tree/1816e6e) under the included [MIT license](LICENSE-Phosphene.md). The required `sortID` field was confirmed against [Aerial's settings model](https://github.com/AerialScreensaver/Aerial/blob/dceaceb/WallpaperExtension/XPC/CodableShims.swift).
 
+## Check playback without changing the system wallpaper
+
+Run from the repository root on macOS 26 or 27. The check uses a temporary export directory
+and the bundled movie. It never registers the extension. Omit `--play` to check composition
+geometry, preview updates and selection withdrawal without running the decoder.
+
+```sh
+base=Experiments/WallpaperExtension
+out="$(mktemp -d)"
+swiftc -parse-as-library -D HIKARI_SYSTEM_WALLPAPER -target "$(uname -m)-apple-macos26.0" \
+  Sources/HikariCore/WallpaperSelection.swift Sources/HikariWallpaperExtension/SelectionReader.swift \
+  "$base/Extension/WallpaperRuntime.swift" "$base/Extension/WallpaperPlayback.swift" \
+  "$base/Checks/PlaybackSmoke.swift" -o "$out/playback-smoke"
+"$out/playback-smoke" --play
+```
+
 ## Verification on macOS 27.2.1
 
 - The ad-hoc signed Universal bundle registered as `com.apple.wallpaper`. System Settings listed **Hikari → Midnight Window** while Sequoia was selected.

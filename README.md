@@ -43,7 +43,7 @@ Install Hikari from its latest GitHub release on this Mac. Ask me before selecti
 
 </details>
 
-## System wallpaper beta (0.7.0 test build)
+## System wallpaper beta
 
 On macOS 26 and 27, restore any pending Lock Screen transaction, then turn on **Settings → General → System Wallpaper**.
 Choose **Hikari → Current Hikari Video** in the macOS Wallpaper and Screen Saver pickers.
@@ -52,6 +52,8 @@ This stops the desktop overlay and automatic Aerial changes. macOS 15 keeps the 
 The sandboxed provider reads hard links to the selected movie and thumbnail in a dedicated export folder.
 Playback is silent. macOS can keep displaying the last selection after Hikari quits.
 While Hikari is running, it updates the selection, pause state, battery policy and scaling.
+Active displays in the same extension process share one player. System Settings previews use a still image.
+Videos that store their orientation in a track transform play in their intended orientation.
 To switch back, choose another system wallpaper and screen saver first, then disable the toggle.
 The provider uses private WallpaperExtensionKit interfaces. If it does not appear, return to the existing mode.
 
