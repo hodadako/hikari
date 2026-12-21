@@ -39,6 +39,57 @@ final class WallpaperSelectionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: poster), Data([3]))
     }
 
+    func testWithdrawOnlyMatchingExportWithoutRemovingLibraryFiles() throws {
+        let source = root.appendingPathComponent("source.mov")
+        let poster = root.appendingPathComponent("source.jpg")
+        try Data([1]).write(to: source)
+        try Data([2]).write(to: poster)
+        let id = UUID()
+        let selected = WallpaperSelection(id: id, fileExtension: "mov", paused: false, fit: true)
+        try selected.publish(in: directory, media: source, thumbnail: poster)
+
+        XCTAssertNil(try WallpaperSelection.withdrawIfSelected(UUID(), in: directory))
+        XCTAssertEqual(WallpaperSelection.read(in: directory), selected)
+
+        XCTAssertNil(try WallpaperSelection.withdrawIfSelected(id, in: directory))
+        XCTAssertEqual(WallpaperSelection.read(in: directory),
+                       WallpaperSelection(id: nil, fileExtension: "", paused: true, fit: false))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: directory.path), [WallpaperSelection.manifest])
+        XCTAssertEqual(try Data(contentsOf: source), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: poster), Data([2]))
+    }
+
+    func testWithdrawalFailureLeavesExistingExportAndSourceIntact() throws {
+        let source = root.appendingPathComponent("source.mov")
+        try Data([1]).write(to: source)
+        let id = UUID()
+        let selected = WallpaperSelection(id: id, fileExtension: "mov", paused: false, fit: false)
+        try selected.publish(in: directory, media: source, thumbnail: nil)
+
+        let moved = root.appendingPathComponent("moved")
+        try fm.moveItem(at: directory, to: moved)
+        try fm.createSymbolicLink(at: directory, withDestinationURL: moved)
+
+        XCTAssertThrowsError(try WallpaperSelection.withdrawIfSelected(id, in: directory))
+        XCTAssertEqual(WallpaperSelection.read(in: moved), selected)
+        XCTAssertEqual(try Data(contentsOf: source), Data([1]))
+    }
+
+    func testPublicationFailureIncludesOnlyThisWithdrawalDiagnostic() {
+        let failure = NSError(domain: "WallpaperSelectionTests", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "publish failed"])
+        let warning = NSError(domain: "WallpaperSelectionTests", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "cleanup failed"])
+        let withdrawalFailure = NSError(domain: "WallpaperSelectionTests", code: 3,
+                                        userInfo: [NSLocalizedDescriptionKey: "withdrawal failed"])
+
+        XCTAssertEqual(WallpaperSelection.publicationFailureMessage(failure) { warning },
+                       "publish failed\n\ncleanup failed")
+        XCTAssertEqual(WallpaperSelection.publicationFailureMessage(failure) { nil }, "publish failed")
+        XCTAssertEqual(WallpaperSelection.publicationFailureMessage(failure) { throw withdrawalFailure },
+                       "publish failed\n\nwithdrawal failed")
+    }
+
     func testFailedAndMalformedExportsDoNotReplaceSelection() throws {
         let source = root.appendingPathComponent("video.mp4")
         try Data([1]).write(to: source)

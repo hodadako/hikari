@@ -40,6 +40,36 @@ public struct WallpaperSelection: Codable, Equatable, Sendable {
     }
 
     #if !HIKARI_SYSTEM_WALLPAPER
+    /// Keep the publish failure and report only diagnostics from this withdrawal.
+    public static func publicationFailureMessage(_ failure: Error, withdraw: () throws -> Error?) -> String {
+        let followUp: Error?
+        do {
+            followUp = try withdraw()
+        } catch {
+            followUp = error
+        }
+        return [failure.localizedDescription, followUp?.localizedDescription]
+            .compactMap { $0 }.joined(separator: "\n\n")
+    }
+
+    /// Withdraw before a library deletion so a failed manifest write leaves the
+    /// library item intact, rather than leaving a deleted movie exported.
+    @discardableResult
+    public static func withdrawIfSelected(_ id: UUID, in directory: URL) throws -> Error? {
+        let data: Data
+        do {
+            data = try Data(contentsOf: directory.appendingPathComponent(manifest))
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
+        // The provider also ignores malformed manifests. Read failures other
+        // than a missing export must not silently authorize deletion.
+        guard let selection = try? JSONDecoder().decode(Self.self, from: data),
+              selection.valid, selection.id == id else { return nil }
+        return try Self(id: nil, fileExtension: "", paused: true, fit: false)
+            .publish(in: directory, media: nil, thumbnail: nil)
+    }
+
     /// Managed videos are immutable. Link first, then atomically publish the selection.
     /// A link also lets an already-open player finish reading across a selection change.
     /// Throws only before commit. A returned error means stale links need a cleanup retry.
