@@ -49,7 +49,7 @@ final class AppModel: ObservableObject {
         container.rootURL.appendingPathComponent(WallpaperSelection.directoryName)
     }
 
-    private func publishSystemWallpaper(enabled: Bool) throws {
+    private func publishSystemWallpaper(enabled: Bool) throws -> Error? {
         let content = enabled ? selectedContent : nil
         let media = content.map(container.mediaURL(for:))
         let poster = content.flatMap(container.thumbnailURL(for:))
@@ -67,9 +67,7 @@ final class AppModel: ObservableObject {
             paused: settings.playbackPreference != .playing || (settings.pauseOnBattery && stateMonitor.isOnBattery),
             fit: settings.scalingMode == .fit
         )
-        if let cleanupError = try selection.publish(in: systemWallpaperDirectory, media: media, thumbnail: poster) {
-            presentedError = cleanupError.localizedDescription
-        }
+        return try selection.publish(in: systemWallpaperDirectory, media: media, thumbnail: poster)
     }
 
     func setSystemWallpaper(_ enabled: Bool) {
@@ -80,7 +78,9 @@ final class AppModel: ObservableObject {
             guard canEnableSystemWallpaper else { return }
         }
         do {
-            try publishSystemWallpaper(enabled: enabled)
+            if let cleanupError = try publishSystemWallpaper(enabled: enabled) {
+                presentedError = cleanupError.localizedDescription
+            }
         } catch {
             presentedError = error.localizedDescription
             return
@@ -286,8 +286,7 @@ final class AppModel: ObservableObject {
         if !usesSystemWallpaper,
            prefersSystemWallpaper || FileManager.default.fileExists(atPath: systemWallpaperDirectory.path) {
             do {
-                try publishSystemWallpaper(enabled: false)
-                withdrawalError = presentedError
+                withdrawalError = try publishSystemWallpaper(enabled: false)?.localizedDescription
             } catch {
                 withdrawalError = error.localizedDescription
             }
@@ -999,18 +998,15 @@ final class AppModel: ObservableObject {
             )
             if pauseReasons != policy.pauseReasons { pauseReasons = policy.pauseReasons }
             do {
-                try publishSystemWallpaper(enabled: true)
+                if let cleanupError = try publishSystemWallpaper(enabled: true) {
+                    presentedError = cleanupError.localizedDescription
+                }
             } catch {
                 // Do not silently hide a failed withdrawal when an export
                 // could still be active in System Settings.
-                let publishError = error.localizedDescription
-                do {
+                presentedError = WallpaperSelection.publicationFailureMessage(error) {
                     try publishSystemWallpaper(enabled: false)
-                } catch {
-                    presentedError = [publishError, error.localizedDescription].joined(separator: "\n\n")
-                    return
                 }
-                presentedError = publishError
             }
             return
         }

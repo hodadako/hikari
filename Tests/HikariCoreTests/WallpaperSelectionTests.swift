@@ -75,6 +75,21 @@ final class WallpaperSelectionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), Data([1]))
     }
 
+    func testPublicationFailureIncludesOnlyThisWithdrawalDiagnostic() {
+        let failure = NSError(domain: "WallpaperSelectionTests", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "publish failed"])
+        let warning = NSError(domain: "WallpaperSelectionTests", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "cleanup failed"])
+        let withdrawalFailure = NSError(domain: "WallpaperSelectionTests", code: 3,
+                                        userInfo: [NSLocalizedDescriptionKey: "withdrawal failed"])
+
+        XCTAssertEqual(WallpaperSelection.publicationFailureMessage(failure) { warning },
+                       "publish failed\n\ncleanup failed")
+        XCTAssertEqual(WallpaperSelection.publicationFailureMessage(failure) { nil }, "publish failed")
+        XCTAssertEqual(WallpaperSelection.publicationFailureMessage(failure) { throw withdrawalFailure },
+                       "publish failed\n\nwithdrawal failed")
+    }
+
     func testFailedAndMalformedExportsDoNotReplaceSelection() throws {
         let source = root.appendingPathComponent("video.mp4")
         try Data([1]).write(to: source)

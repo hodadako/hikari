@@ -40,6 +40,18 @@ public struct WallpaperSelection: Codable, Equatable, Sendable {
     }
 
     #if !HIKARI_SYSTEM_WALLPAPER
+    /// Keep the publish failure and report only diagnostics from this withdrawal.
+    public static func publicationFailureMessage(_ failure: Error, withdraw: () throws -> Error?) -> String {
+        let followUp: Error?
+        do {
+            followUp = try withdraw()
+        } catch {
+            followUp = error
+        }
+        return [failure.localizedDescription, followUp?.localizedDescription]
+            .compactMap { $0 }.joined(separator: "\n\n")
+    }
+
     /// Withdraw before a library deletion so a failed manifest write leaves the
     /// library item intact, rather than leaving a deleted movie exported.
     @discardableResult
