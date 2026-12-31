@@ -180,6 +180,7 @@ final class SystemStateMonitor {
         stateTask = nil
         displayTask = nil
         spaceTask = nil
+        wakeSurfaceRecoveryPending = false
         displaySpaceRecoveryState = DisplaySpaceRecoveryState()
         for token in notificationTokens {
             NotificationCenter.default.removeObserver(token)
@@ -216,6 +217,7 @@ final class SystemStateMonitor {
         // A lost stop notification must not leave playback paused forever. Do
         // not infer a start here; the screen saver bundle posts the positive
         // transition, while this check only clears stale state.
+        guard isScreenSaverRunning else { return }
         let screenSaverIsRunning = NSWorkspace.shared.runningApplications.contains {
             let name = $0.executableURL?.lastPathComponent
                 ?? $0.localizedName
@@ -245,6 +247,7 @@ final class SystemStateMonitor {
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 self?.onStateChanged?()
+                self?.finishWakeRecoveryIfReady()
             }
         }
     }
@@ -268,10 +271,7 @@ final class SystemStateMonitor {
                         self.displaySpaceRecoveryState.displayRecoveryDidSettle()
                         self.displayTask = nil
                         self.onDisplaysSettled?()
-                        if self.wakeSurfaceRecoveryPending && !self.isSleeping {
-                            self.wakeSurfaceRecoveryPending = false
-                            self.onWakeSettled?()
-                        }
+                        self.finishWakeRecoveryIfReady()
                     }
                 }
             }
@@ -304,6 +304,16 @@ final class SystemStateMonitor {
                 }
             }
         }
+    }
+
+    // Keep tracking physical displays while locked, but avoid allocating
+    // replacement desktop layers behind the password screen. Either the
+    // topology or the session can settle first. Only a wake sets this flag.
+    private func finishWakeRecoveryIfReady() {
+        guard wakeSurfaceRecoveryPending, displayTask == nil,
+              !isSleeping, !isScreenLocked, !isScreenSaverRunning else { return }
+        wakeSurfaceRecoveryPending = false
+        onWakeSettled?()
     }
 
     private func scheduleRecovery(after delay: UInt64) {

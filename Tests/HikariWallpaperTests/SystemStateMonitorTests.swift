@@ -71,7 +71,7 @@ final class SystemStateMonitorTests: XCTestCase {
     }
 
     func testWakeSurfaceRecoverySurvivesDisplayTaskReplacement() async throws {
-        let monitor = SystemStateMonitor()
+        let monitor = SystemStateMonitor(sessionLockState: { false })
         let recovered = expectation(description: "Wake surfaces recovered after topology settled")
         recovered.assertForOverFulfill = true
         var topologySettled = false
@@ -89,6 +89,40 @@ final class SystemStateMonitorTests: XCTestCase {
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         await fulfillment(of: [recovered], timeout: 4)
         try await Task.sleep(for: .milliseconds(500))
+    }
+
+    func testLockedWakeDefersDesktopLayersUntilUnlockAndConsumesRequestOnce() async {
+        let center = NotificationCenter()
+        var locked = true
+        let monitor = SystemStateMonitor(
+            sessionLockState: { locked }, lockNotificationCenter: center
+        )
+        let settled = expectation(description: "Displays tracked while locked")
+        let recovered = expectation(description: "Desktop recovered after unlock")
+        let secondUnlock = expectation(description: "Ordinary unlock processed")
+        var recoveryCount = 0
+        monitor.onDisplaysSettled = { settled.fulfill() }
+        monitor.onWakeSettled = {
+            XCTAssertFalse(monitor.isScreenLocked)
+            recoveryCount += 1
+            recovered.fulfill()
+        }
+        monitor.start()
+        defer { monitor.stop() }
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        await fulfillment(of: [settled], timeout: 5)
+        XCTAssertEqual(recoveryCount, 0)
+
+        locked = false
+        let unlock = Notification.Name("com.apple.screenIsUnlocked")
+        center.post(name: unlock, object: nil)
+        await fulfillment(of: [recovered], timeout: 3)
+        monitor.onStateChanged = { secondUnlock.fulfill() }
+        center.post(name: unlock, object: nil)
+        await fulfillment(of: [secondUnlock], timeout: 3)
+        XCTAssertEqual(recoveryCount, 1)
     }
 
     func testDisplayChangeAloneDoesNotRequestWakeSurfaceRecovery() async {
