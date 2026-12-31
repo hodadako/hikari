@@ -4,16 +4,21 @@ A macOS menu bar app that turns your videos into live wallpapers for your deskto
 
 **[Download Hikari for macOS](https://github.com/hodadako/hikari/releases/latest)** · [한국어](README.ko.md)
 
+## What you can do
+
+- Loop one video across your displays and Spaces.
+- Pause or switch videos from the menu bar. In Settings, choose **Fill** or **Fit**, mute playback, or pause while on battery.
+- Find videos with search and favorites, edit their display names, and customize the app and menu bar icons.
+
 ## Install and play
 
 1. Download `Hikari-macOS-portable.zip` from the latest release and unzip it.
 2. Move `Hikari.app` to Applications and open it.
-3. Open Hikari from the menu bar and choose **Change Content → Import Video…**. On macOS 26 and 27, choosing a video can also update the Lock Screen.
+3. Open Hikari from the menu bar and choose **Change Content → Import Video…**. In the default mode on macOS 26 and 27, choosing a video can also update the Lock Screen.
 
-Hikari v0.6.3 includes two offline 16-second silent 4K loops. A new library
+Hikari includes two offline 16-second silent 4K loops. A new library
 starts with **Christmas Window** in December (local time) and **Midnight Window**
-the rest of the year. This first selection affects only the desktop. Selecting
-a video manually uses the usual Lock Screen behavior.
+the rest of the year. This first selection affects only the desktop. The selection stays the same when the month changes.
 
 Both videos are available year-round. Updates keep your selection and playback
 preference, reuse matching copies and add each bundled video once. After setup,
@@ -43,29 +48,27 @@ Install Hikari from its latest GitHub release on this Mac. Ask me before selecti
 
 </details>
 
-## System wallpaper beta
+## System Wallpaper beta
 
-On macOS 26 and 27, restore any pending Lock Screen transaction, then turn on **Settings → General → System Wallpaper**.
-Choose **Hikari → Current Hikari Video** in the macOS Wallpaper and Screen Saver pickers.
-This stops the desktop overlay and automatic Aerial changes. macOS 15 keeps the existing player.
+macOS 15 supports only the default mode. On macOS 26 and 27, you can let macOS play your video as both the wallpaper and screen saver.
+This turns off Hikari’s desktop overlay and automatic Aerial changes for the Lock Screen.
 
-The sandboxed provider reads hard links to the selected movie and thumbnail in a dedicated export folder.
-Playback is silent. macOS can keep displaying the last selection after Hikari quits.
-While Hikari is running, it updates the selection, pause state, battery policy and scaling.
-Active displays in the same extension process share one player. System Settings previews use a still image.
-Videos that store their orientation in a track transform play in their intended orientation.
-To switch back, choose another system wallpaper and screen saver first, then disable the toggle.
-The provider uses private WallpaperExtensionKit interfaces. If it does not appear, return to the existing mode.
+1. Open **Settings → General** in Hikari. If a previous Lock Screen change is still active, choose **Restore Previous Wallpaper**.
+2. Turn on **System Wallpaper** in the same pane.
+3. In macOS System Settings, select **Hikari → Current Hikari Video** in both **Wallpaper** and **Screen Saver**.
 
-## What you can do
+**To return to the default mode**, choose a different wallpaper and screen saver in System Settings, then turn off **System Wallpaper** in Hikari. Use the default mode if Hikari is missing from the pickers.
 
-- Loop one video across your displays and Spaces.
-- Pause or switch videos from the menu bar. In Settings, choose **Fill** or **Fit**, mute playback, or pause while on battery.
-- Find videos with search and favorites, edit their display names, and customize the app and menu bar icons.
+### Playback and limitations
+
+- System Settings shows a still preview. Playback is silent and macOS may keep showing the last video after Hikari quits.
+- While Hikari is running, changes to the selected video, pause state, battery settings and scaling take effect in the extension.
+- The extension reads only the selected video and thumbnail through hard links in a dedicated folder. Displays in the same extension process share one player. Portrait videos with rotation metadata play upright.
+- The extension uses private WallpaperExtensionKit interfaces, so behavior may vary by macOS version. Lock Screen transitions, external displays and power use still need testing on physical Macs.
 
 ## macOS support
 
-| macOS | Macs | Native Lock Screen |
+| macOS | Macs | Lock Screen in default mode |
 | --- | --- | --- |
 | 15 Sequoia | Apple Silicon and Intel | Apply or restore the wallpaper in **Settings → General**. macOS asks for administrator approval. |
 | 26 Tahoe | Apple Silicon and Intel | Selecting a video can update the Lock Screen automatically. New conversions require a compatible hardware HEVC encoder. |
