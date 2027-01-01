@@ -34,6 +34,38 @@ final class NativeLockMaintenanceScheduleTests: XCTestCase {
         XCTAssertTrue(state.permitsMaintenance(at: 32))
     }
 
+    func testUnlockDuringVerificationSurvivesCompletionWithFullDelay() {
+        var state = NativeLockMaintenanceSchedule()
+        state.requestRefresh()
+        state.beginAerialVerification()
+        XCTAssertFalse(state.refreshRequested)
+        state.didUnlock(at: 10)
+        XCTAssertFalse(state.permitsMaintenance(at: 15))
+        state.cancel() // Relock while verification is still running.
+        XCTAssertTrue(state.isVerifyingAerialMapping)
+        state.didUnlock(at: 29)
+        state.endAerialVerification()
+        XCTAssertFalse(state.permitsMaintenance(at: 30))
+        XCTAssertTrue(state.permitsMaintenance(at: 31))
+        XCTAssertTrue(state.consumeRefresh())
+        XCTAssertFalse(state.consumeRefresh())
+    }
+
+    func testSelectionDuringVerificationWaitsForLatestUnlock() {
+        var state = NativeLockMaintenanceSchedule()
+        var queue = NativeLockSelectionQueue()
+        let latest = UUID()
+        state.beginAerialVerification()
+        queue.deferSelection(UUID())
+        queue.deferSelection(latest)
+        XCTAssertFalse(queue.takeIfReady(currentID: latest, available: state.permitsMaintenance(at: 25)))
+        state.didUnlock(at: 29)
+        state.endAerialVerification()
+        XCTAssertFalse(queue.takeIfReady(currentID: latest, available: state.permitsMaintenance(at: 30)))
+        XCTAssertTrue(queue.takeIfReady(currentID: latest, available: state.permitsMaintenance(at: 31)))
+        XCTAssertFalse(queue.takeIfReady(currentID: latest, available: state.permitsMaintenance(at: 32)))
+    }
+
     func testRelockAndStopDiscardPendingWork() {
         var state = NativeLockMaintenanceSchedule()
         state.didUnlock(at: 10)

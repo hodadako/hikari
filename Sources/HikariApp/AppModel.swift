@@ -255,10 +255,11 @@ final class AppModel: ObservableObject {
         }
         stateMonitor.onWakeSettled = { [weak self] in
             guard let self else { return }
+            // Playback policy has already run. Repeating it here issues a
+            // second play() on unlock.
             self.wallpaperController.rebuildWindowsIfContentAvailable(
                 self.hasPlayableContent
             )
-            self.reconcilePlayback()
         }
         stateMonitor.onActiveSpaceSettled = { [weak self] in
             guard let self else { return }
@@ -409,6 +410,8 @@ final class AppModel: ObservableObject {
         )
     }
 
+    var isVerifyingAerialMapping: Bool { nativeMaintenanceSchedule.isVerifyingAerialMapping }
+
     var nativeLockAppliedContentTitle: String? {
         guard let sourceID = nativeLockRecord?.request.sourceContentID else {
             return nil
@@ -501,16 +504,20 @@ final class AppModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                self.nativeLockRecord = try await self.nativeLockController.apply(
-                    content: content
-                )
-                self.nativeRendererRefreshTask?.cancel()
-                self.nativeRendererRefreshTask = nil
-                self.nativeMaintenanceSchedule.cancel()
+                self.nativeLockRecord = try await self.nativeLockController.apply(content: content) { active in
+                    // Retire only requests for the previous mapping. An unlock
+                    // during verification must keep its full settling deadline.
+                    self.nativeRendererRefreshTask?.cancel()
+                    self.nativeRendererRefreshTask = nil
+                    self.nativeMaintenanceSchedule.beginAerialVerification()
+                    self.nativeLockRecord = active
+                }
+                self.nativeMaintenanceSchedule.endAerialVerification()
                 self.updateNativeLockMaintenance()
                 self.isNativeLockWorking = false
                 self.resumeDeferredNativeLockSelection()
             } catch {
+                self.nativeMaintenanceSchedule.endAerialVerification()
                 self.nativeLockRecord = self.nativeLockController.currentRecord()
                 self.updateNativeLockMaintenance()
                 self.presentedError = error.localizedDescription
@@ -1039,7 +1046,8 @@ final class AppModel: ObservableObject {
     }
 
     private var autoApplyAvailable: Bool {
-        !isNativeLockWorking && !stateMonitor.isScreenLocked && !stateMonitor.isSleeping
+        !isNativeLockWorking && !nativeLockMaintenanceInProgress
+            && !stateMonitor.isScreenSaverRunning && sessionAllowsNativeLockChanges
     }
 
     private func resumeDeferredNativeLockSelection() {
@@ -1225,16 +1233,19 @@ final class AppModel: ObservableObject {
     /// Reconciles the active mapping while the session is awake and unlocked.
     /// Transient failures retain the renderer refresh request for the next pass.
     private func performNativeLockMaintenance() async {
-        // Never rewrite choices or restart WallpaperAgent while the Lock
-        // Screen owns its presentation surfaces. Unlock schedules an immediate
-        // pass after the session has returned to the desktop.
-        guard permitsNativeMaintenance,
+        // Give the latest selection priority over refreshing the old asset.
+        // A selection can arrive during the unlock delay or an async repair.
+        resumeDeferredNativeLockSelection()
+        guard nativeLockAutoApplyTask == nil, permitsNativeMaintenance,
               canMaintainNativeLock,
               !nativeLockMaintenanceInProgress,
               !isNativeLockWorking else { return }
         nativeLockMaintenanceInProgress = true
         let shouldRefreshRenderer = nativeMaintenanceSchedule.consumeRefresh()
-        defer { nativeLockMaintenanceInProgress = false }
+        defer {
+            nativeLockMaintenanceInProgress = false
+            resumeDeferredNativeLockSelection()
+        }
         do {
             nativeLockRecord = try await nativeLockController
                 .maintainActiveTransaction(
@@ -1261,9 +1272,15 @@ final class AppModel: ObservableObject {
             }
         }
     }
+
+    // A cancelled maintenance pass may finish after Restore and release
+    // a newer selection. Only the maintenance operation inherits cancellation.
     private var permitsNativeMaintenance: Bool {
-        !isApplyingUpdate
-            && !Task.isCancelled
+        !Task.isCancelled && sessionAllowsNativeLockChanges
+    }
+
+    private var sessionAllowsNativeLockChanges: Bool {
+        !isApplyingUpdate && !isShuttingDown
             && stateMonitor.permitsNativeMaintenance
             && nativeMaintenanceSchedule.permitsMaintenance(
                 at: ProcessInfo.processInfo.systemUptime

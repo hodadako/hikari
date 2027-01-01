@@ -198,6 +198,8 @@
 "The macOS-owned Lock Screen uses the staged Hikari video." = "macOS 시스템 잠금 화면이 준비된 Hikari 영상을 사용합니다.";
 "Lock Screen recovery required" = "잠금 화면 복구 필요";
 "Restore the saved wallpaper state before applying another video." = "다른 영상을 적용하기 전에 저장된 배경화면 상태를 복원하세요.";
+"Waiting for verification" = "확인 후 적용할 영상";
+"Checking the Lock Screen change for about 30 seconds. The latest selection follows after verification." = "약 30초 동안 잠금 화면 변경을 확인합니다. 확인이 끝나면 마지막으로 선택한 영상을 적용합니다.";
 "Applied video" = "적용된 영상";
 "Apply Selected Video" = "선택한 영상 적용";
 "Restore Previous Wallpaper" = "이전 배경화면 복원";

@@ -336,7 +336,10 @@ final class NativeLockController {
 
     /// Applies a video through the reviewed runtime backend after store preflight.
     /// A failed transaction retains its recovery journal and verified backups.
-    func apply(content: LiveContent) async throws -> NativeLockTransactionRecord {
+    func apply(
+        content: LiveContent,
+        onAerialMappingCommitted: (NativeLockTransactionRecord) -> Void
+    ) async throws -> NativeLockTransactionRecord {
         let policy = NativeLockOperatingSystemPolicy.current
         guard let backend = policy.writeBackend else {
             throw NativeLockTransactionError.unsupportedOperatingSystem(policy.majorVersion)
@@ -473,6 +476,9 @@ final class NativeLockController {
                         transactionID: prepared.request.transactionID
                     )
                 }
+                // The renderer has already been restarted with this mapping.
+                // Further unlocks during stabilization belong to the new asset.
+                onAerialMappingCommitted(active)
                 try await verifyWallpaperMapping(
                     transactionID: prepared.request.transactionID,
                     modernAerials: true

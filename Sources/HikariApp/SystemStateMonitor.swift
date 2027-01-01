@@ -48,7 +48,11 @@ final class SystemStateMonitor {
     private var stateTask: Task<Void, Never>?
     private var displayTask: Task<Void, Never>?
     private var spaceTask: Task<Void, Never>?
-    private var wakeSurfaceRecoveryPending = false
+    private enum SurfaceRecovery { case wake, space }
+    private var pendingSurfaceRecovery: SurfaceRecovery?
+    private var canPresentDesktop: Bool {
+        !isSleeping && !isScreenLocked && !isScreenSaverRunning
+    }
     private var displaySpaceRecoveryState = DisplaySpaceRecoveryState()
 
     // WindowServer can publish the screen-parameter notification before the
@@ -151,12 +155,10 @@ final class SystemStateMonitor {
             // for playback policy, but its debouncing must not be allowed to
             // erase this one-shot recovery request.
             onScreenUnlocked?()
+            // Use the normal short debounce for playback. A second schedule
+            // here would cancel the first and stall playback until it fired.
+            // Native renderer maintenance has its own two-second deadline.
             scheduleStateChanged()
-            // WindowServer tears down the lock-screen surfaces asynchronously.
-            // Re-evaluate playback after that transition, but do not treat an
-            // unlock as a display change. Rebuilding the desktop AVPlayerLayer
-            // here closes the live surface and produces a black flash.
-            scheduleStateChanged(after: 450_000_000)
         }
         observe(distributed, name: InterprocessSignal.screenSaverDidStart) { [weak self] in
             guard let self else { return }
@@ -180,7 +182,7 @@ final class SystemStateMonitor {
         stateTask = nil
         displayTask = nil
         spaceTask = nil
-        wakeSurfaceRecoveryPending = false
+        pendingSurfaceRecovery = nil
         displaySpaceRecoveryState = DisplaySpaceRecoveryState()
         for token in notificationTokens {
             NotificationCenter.default.removeObserver(token)
@@ -245,10 +247,9 @@ final class SystemStateMonitor {
         stateTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             guard !Task.isCancelled else { return }
-            await MainActor.run {
-                self?.onStateChanged?()
-                self?.finishWakeRecoveryIfReady()
-            }
+            self?.stateTask = nil
+            self?.onStateChanged?()
+            self?.finishSurfaceRecoveryIfReady()
         }
     }
 
@@ -271,7 +272,7 @@ final class SystemStateMonitor {
                         self.displaySpaceRecoveryState.displayRecoveryDidSettle()
                         self.displayTask = nil
                         self.onDisplaysSettled?()
-                        self.finishWakeRecoveryIfReady()
+                        self.finishSurfaceRecoveryIfReady()
                     }
                 }
             }
@@ -292,13 +293,16 @@ final class SystemStateMonitor {
                         let disposition = self.displaySpaceRecoveryState
                             .activeSpaceRecoveryDidSettle()
                         self.spaceTask = nil
-                        switch disposition {
-                        case .preserveSurfaces:
+                        if disposition == .rebuildSurfaces {
+                            // A wake already covers this Space change.
+                            if self.pendingSurfaceRecovery == nil {
+                                self.pendingSurfaceRecovery = .space
+                            }
+                        } else if self.canPresentDesktop {
                             self.onActiveSpaceChanged?()
-                        case .rebuildSurfaces:
-                            self.onActiveSpaceSettled?()
                         }
-                    } else {
+                        self.finishSurfaceRecoveryIfReady()
+                    } else if self.canPresentDesktop {
                         self.onActiveSpaceChanged?()
                     }
                 }
@@ -306,21 +310,24 @@ final class SystemStateMonitor {
         }
     }
 
-    // Keep tracking physical displays while locked, but avoid allocating
-    // replacement desktop layers behind the password screen. Either the
-    // topology or the session can settle first. Only a wake sets this flag.
-    private func finishWakeRecoveryIfReady() {
-        guard wakeSurfaceRecoveryPending, displayTask == nil,
-              !isSleeping, !isScreenLocked, !isScreenSaverRunning else { return }
-        wakeSurfaceRecoveryPending = false
-        onWakeSettled?()
+    // A Space notification can arrive on either side of wake. Track physical
+    // displays while locked, then replace surfaces once playback policy and
+    // both WindowServer transitions have settled, in whichever order.
+    private func finishSurfaceRecoveryIfReady() {
+        guard let recovery = pendingSurfaceRecovery, canPresentDesktop,
+              stateTask == nil, displayTask == nil, spaceTask == nil else { return }
+        pendingSurfaceRecovery = nil
+        switch recovery {
+        case .wake: onWakeSettled?()
+        case .space: onActiveSpaceSettled?()
+        }
     }
 
     private func scheduleRecovery(after delay: UInt64) {
         // Retain the wake request across intervening display notifications,
-        // which cancel and restart the topology task. Only a real wake asks
-        // for a surface replacement; display attachment alone does not.
-        wakeSurfaceRecoveryPending = true
+        // which cancel and restart the topology task. A display attachment
+        // alone does not request a surface replacement.
+        pendingSurfaceRecovery = .wake
         scheduleDisplaysChanged(after: delay)
         scheduleStateChanged(after: delay)
     }

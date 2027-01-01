@@ -198,6 +198,8 @@
 "The macOS-owned Lock Screen uses the staged Hikari video." = "The macOS-owned Lock Screen uses the staged Hikari video.";
 "Lock Screen recovery required" = "Lock Screen recovery required";
 "Restore the saved wallpaper state before applying another video." = "Restore the saved wallpaper state before applying another video.";
+"Waiting for verification" = "Waiting for verification";
+"Checking the Lock Screen change for about 30 seconds. The latest selection follows after verification." = "Checking the Lock Screen change for about 30 seconds. The latest selection follows after verification.";
 "Applied video" = "Applied video";
 "Apply Selected Video" = "Apply Selected Video";
 "Restore Previous Wallpaper" = "Restore Previous Wallpaper";
