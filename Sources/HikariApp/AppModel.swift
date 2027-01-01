@@ -1047,7 +1047,7 @@ final class AppModel: ObservableObject {
 
     private var autoApplyAvailable: Bool {
         !isNativeLockWorking && !nativeLockMaintenanceInProgress
-            && !stateMonitor.isScreenSaverRunning && permitsNativeMaintenance
+            && !stateMonitor.isScreenSaverRunning && sessionAllowsNativeLockChanges
     }
 
     private func resumeDeferredNativeLockSelection() {
@@ -1272,9 +1272,15 @@ final class AppModel: ObservableObject {
             }
         }
     }
+
+    // A cancelled maintenance pass may finish after Restore and release
+    // a newer selection. Only the maintenance operation inherits cancellation.
     private var permitsNativeMaintenance: Bool {
-        !isApplyingUpdate
-            && !Task.isCancelled
+        !Task.isCancelled && sessionAllowsNativeLockChanges
+    }
+
+    private var sessionAllowsNativeLockChanges: Bool {
+        !isApplyingUpdate && !isShuttingDown
             && stateMonitor.permitsNativeMaintenance
             && nativeMaintenanceSchedule.permitsMaintenance(
                 at: ProcessInfo.processInfo.systemUptime
