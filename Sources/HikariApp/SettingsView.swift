@@ -580,6 +580,19 @@ private struct NativeLockStatusSection: View {
                 )
             }
 
+            if model.isVerifyingAerialMapping {
+                if let selected = model.selectedContent,
+                   selected.id != model.nativeLockRecord?.request.sourceContentID,
+                   !model.settings.cancelledNativeLockPreparationIDs.contains(selected.id) {
+                    LabeledContent("Waiting for verification") {
+                        Text(selected.title).lineLimit(1)
+                    }
+                }
+                Text("Checking the Lock Screen change for about 30 seconds. The latest selection follows after verification.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
             if let title = model.nativeLockAppliedContentTitle,
                model.nativeLockPhase != .restored {
                 LabeledContent {

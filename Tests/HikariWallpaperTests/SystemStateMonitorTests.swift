@@ -159,6 +159,58 @@ final class SystemStateMonitorTests: XCTestCase {
         XCTAssertEqual(recoveryCount, 1)
     }
 
+    func testSpaceDuringLockedWakeWaitsForPlaybackAndSharesOneRecovery() async {
+        let center = NotificationCenter()
+        var locked = true
+        let monitor = SystemStateMonitor(sessionLockState: { locked }, lockNotificationCenter: center)
+        var events: [String] = []
+        let settled = expectation(description: "Display topology settled")
+        let recovered = expectation(description: "Wake and Space recovered together")
+        monitor.onDisplaysSettled = { settled.fulfill() }
+        monitor.onStateChanged = { [weak monitor] in
+            if monitor?.isScreenLocked == false { events.append("playback") }
+        }
+        monitor.onActiveSpaceChanged = { events.append("space refresh") }
+        monitor.onActiveSpaceSettled = { events.append("space rebuild") }
+        monitor.onWakeSettled = {
+            events.append("wake rebuild")
+            recovered.fulfill()
+        }
+        monitor.start()
+        defer { monitor.stop() }
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        workspace.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        await fulfillment(of: [settled], timeout: 5)
+        XCTAssertTrue(events.isEmpty)
+
+        locked = false
+        center.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        await fulfillment(of: [recovered], timeout: 3)
+        XCTAssertEqual(events, ["playback", "wake rebuild"])
+    }
+
+    func testIndependentSpaceRecoveryWaitsForScreenSaverStop() async throws {
+        let center = NotificationCenter()
+        let monitor = SystemStateMonitor(sessionLockState: { false }, lockNotificationCenter: center)
+        let recovered = expectation(description: "Independent Space recovered")
+        var recoveries = 0
+        monitor.onWakeSettled = { XCTFail("Space change must not become a wake") }
+        monitor.onActiveSpaceSettled = {
+            recoveries += 1
+            recovered.fulfill()
+        }
+        monitor.start()
+        defer { monitor.stop() }
+        center.post(name: InterprocessSignal.screenSaverDidStart, object: nil)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(recoveries, 0)
+        center.post(name: InterprocessSignal.screenSaverDidStop, object: nil)
+        await fulfillment(of: [recovered], timeout: 3)
+        XCTAssertEqual(recoveries, 1)
+    }
+
     func testDisplayChangeAloneDoesNotRequestWakeSurfaceRecovery() async {
         let monitor = SystemStateMonitor()
         let settled = expectation(description: "Display topology settled")

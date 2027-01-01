@@ -4,9 +4,21 @@ import Foundation
 /// A request left over from a previous lock cycle cannot bypass a newer delay.
 public struct NativeLockMaintenanceSchedule {
     public private(set) var refreshRequested = false
+    public private(set) var isVerifyingAerialMapping = false
     private var notBefore: TimeInterval?
 
     public init() {}
+
+    /// The mapping commit replaces the old renderer. Unlock requests from
+    /// this point on refer to the new asset, even during verification.
+    public mutating func beginAerialVerification() {
+        cancel()
+        isVerifyingAerialMapping = true
+    }
+
+    public mutating func endAerialVerification() {
+        isVerifyingAerialMapping = false
+    }
 
     public mutating func requestRefresh() {
         refreshRequested = true
@@ -18,7 +30,7 @@ public struct NativeLockMaintenanceSchedule {
     }
 
     public func permitsMaintenance(at uptime: TimeInterval) -> Bool {
-        notBefore.map { uptime >= $0 } ?? true
+        !isVerifyingAerialMapping && (notBefore.map { uptime >= $0 } ?? true)
     }
 
     public mutating func consumeRefresh() -> Bool {
