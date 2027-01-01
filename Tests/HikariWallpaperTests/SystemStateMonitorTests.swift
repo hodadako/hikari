@@ -4,6 +4,40 @@ import HikariCore
 
 @MainActor
 final class SystemStateMonitorTests: XCTestCase {
+    func testActivationClearsStaleScreenSaverStateAfterMissedStop() async throws {
+        let center = NotificationCenter()
+        let monitor = SystemStateMonitor(
+            sessionLockState: { false }, lockNotificationCenter: center
+        )
+        monitor.start()
+        defer { monitor.stop() }
+
+        let started = expectation(description: "Monitor received the screen saver start signal")
+        monitor.onStateChanged = {
+            if monitor.isScreenSaverRunning { started.fulfill() }
+        }
+        defer { monitor.onStateChanged = nil }
+        center.post(name: InterprocessSignal.screenSaverDidStart, object: nil)
+        await fulfillment(of: [started], timeout: 3)
+        XCTAssertTrue(monitor.isScreenSaverRunning)
+
+        // A real screen saver must keep playback paused even after activation.
+        let hasLiveEngine = NSWorkspace.shared.runningApplications.contains { app in
+            let name = app.executableURL?.lastPathComponent ?? app.localizedName
+            return name == "ScreenSaverEngine" || name == "legacyScreenSaver"
+        }
+        try XCTSkipIf(hasLiveEngine, "Recovery requires the screen saver process to have exited")
+
+        // Simulate an engine exit without a stop signal or an unlock notification.
+        let recovered = expectation(description: "Activation cleared the stale pause reason")
+        monitor.onStateChanged = {
+            if !monitor.isScreenSaverRunning { recovered.fulfill() }
+        }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        await fulfillment(of: [recovered], timeout: 3)
+        XCTAssertFalse(monitor.isScreenSaverRunning)
+    }
+
     func testRapidRelockCancelsOldRefreshBeforeDebouncedStateCallback() async throws {
         // Use a private center: never send real system lock notifications.
         let center = NotificationCenter()
