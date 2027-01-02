@@ -42,6 +42,9 @@ final class WallpaperPlayback {
     private let fallback: URL
     private var selection: WallpaperSelection?
     private var monitor: SelectionMonitor?
+    private var playbackSignal: FileHandle?
+    private var lastFrameTime: CFTimeInterval = 0
+    private var nextSignalAttempt: CFTimeInterval = 0
 
     init(directory: URL?, fallback: URL, player: AVPlayer = AVPlayer()) {
         self.directory = directory
@@ -84,8 +87,24 @@ final class WallpaperPlayback {
     }
 
     #if HIKARI_SYSTEM_WALLPAPER
+    private func signalIsCurrent(_ signal: FileHandle) -> Bool {
+        guard let directory else { return false }
+        let manifest = directory.appendingPathComponent(WallpaperSelection.manifest)
+        var held = stat()
+        var current = stat()
+        return fstat(signal.fileDescriptor, &held) == 0 && lstat(manifest.path, &current) == 0
+            && held.st_dev == current.st_dev && held.st_ino == current.st_ino
+    }
+
     private func refreshSelection() {
         let next = directory.flatMap(WallpaperSelection.read(in:))
+        // A rapid pause/resume can replace the manifest twice before the
+        // directory event arrives, leaving equal values on a different inode.
+        if next == selection {
+            guard let signal = playbackSignal, !signalIsCurrent(signal) else { return }
+        }
+        playbackSignal = nil
+        nextSignalAttempt = 0
         guard next != selection else { return }
         let changed = next?.id != selection?.id || next?.fileExtension != selection?.fileExtension
         selection = next
@@ -192,6 +211,10 @@ final class WallpaperPlayback {
     }
 
     private func stopPlayback() {
+        #if HIKARI_SYSTEM_WALLPAPER
+        playbackSignal = nil
+        nextSignalAttempt = 0
+        #endif
         tick?.invalidate()
         tick = nil
         player.pause()
@@ -209,7 +232,11 @@ final class WallpaperPlayback {
 
     private func showFrame() {
         guard let output else { return }
-        let time = output.itemTime(forHostTime: CACurrentMediaTime())
+        let now = CACurrentMediaTime()
+        #if HIKARI_SYSTEM_WALLPAPER
+        if now - lastFrameTime > 3 { playbackSignal = nil }
+        #endif
+        let time = output.itemTime(forHostTime: now)
         guard output.hasNewPixelBuffer(forItemTime: time),
               let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil),
               let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { return }
@@ -219,6 +246,13 @@ final class WallpaperPlayback {
             display.layer.contents = surface
         }
         CATransaction.commit()
+        #if HIKARI_SYSTEM_WALLPAPER
+        lastFrameTime = now
+        if playbackSignal == nil, now >= nextSignalAttempt, let directory {
+            playbackSignal = selection?.holdPlaybackSignal(in: directory)
+            nextSignalAttempt = now + 1
+        }
+        #endif
         if presentedFrames < 30 {
             presentedFrames += 1
             if presentedFrames == 30 {

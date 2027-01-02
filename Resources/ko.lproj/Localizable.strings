@@ -247,6 +247,12 @@
 "Christmas Window" = "크리스마스의 창가";
 "Current Hikari Video" = "현재 Hikari 영상";
 "System Wallpaper" = "시스템 배경화면";
+"Set up System Wallpaper (Beta)" = "시스템 배경화면 설정하기(베타)";
+"Share the selected video and thumbnail with the Hikari extension. Your desktop player will keep running until macOS starts playing the video silently." = "선택한 영상과 썸네일을 Hikari 확장과 공유합니다. 시스템 설정에서 Hikari를 선택하면 macOS가 무음으로 재생을 시작한 뒤 Hikari 자체 재생이 자동으로 멈춥니다.";
+"Keep Desktop Player" = "자체 재생 유지";
+"Waiting for macOS to play the selected video. The desktop player will stop automatically." = "macOS에서 선택한 영상이 재생되면 Hikari 자체 재생이 자동으로 멈춥니다.";
+"Open Screen Saver Settings…" = "화면 보호기 설정 열기…";
+"Open Wallpaper or Screen Saver in System Settings." = "시스템 설정에서 배경화면 또는 화면 보호기를 열어 주세요.";
 "Use Hikari Wallpaper Extension (Beta)" = "Hikari 배경화면 확장 사용(베타)";
 "Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off." = "시스템 설정의 배경화면과 화면 보호기에서 Hikari → 현재 Hikari 영상을 선택하세요. 이후 라이브러리에서 선택한 영상이 소리 없이 재생됩니다. 이 기능을 끄기 전에 다른 시스템 배경화면을 선택하세요.";
 "Open Wallpaper Settings…" = "배경화면 설정 열기…";

@@ -247,6 +247,12 @@
 "Christmas Window" = "Christmas Window";
 "Current Hikari Video" = "Current Hikari Video";
 "System Wallpaper" = "System Wallpaper";
+"Set up System Wallpaper (Beta)" = "Set up System Wallpaper (Beta)";
+"Share the selected video and thumbnail with the Hikari extension. Your desktop player will keep running until macOS starts playing the video silently." = "Share the selected video and thumbnail with the Hikari extension. Your desktop player will keep running until macOS starts playing the video silently.";
+"Keep Desktop Player" = "Keep Desktop Player";
+"Waiting for macOS to play the selected video. The desktop player will stop automatically." = "Waiting for macOS to play the selected video. The desktop player will stop automatically.";
+"Open Screen Saver Settings…" = "Open Screen Saver Settings…";
+"Open Wallpaper or Screen Saver in System Settings." = "Open Wallpaper or Screen Saver in System Settings.";
 "Use Hikari Wallpaper Extension (Beta)" = "Use Hikari Wallpaper Extension (Beta)";
 "Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off." = "Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off.";
 "Open Wallpaper Settings…" = "Open Wallpaper Settings…";

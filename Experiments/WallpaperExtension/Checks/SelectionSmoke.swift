@@ -23,7 +23,15 @@ enum SelectionSmoke {
               try Data(contentsOf: movie).count > 1_000_000, try Data(contentsOf: image).count > 1000 else {
             throw CocoaError(.fileReadUnknown)
         }
-        print("Sandboxed reader opened the selected movie and thumbnail.")
+        guard let signal = selected.holdPlaybackSignal(in: directory),
+              WallpaperSelection.isPresentingFrames(in: directory) else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        try signal.close()
+        guard !WallpaperSelection.isPresentingFrames(in: directory) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        print("Sandboxed reader opened the movie and thumbnail and released its playback signal.")
         #else
         let directory = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Hikari/WallpaperExtension")

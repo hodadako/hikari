@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// One opt-in selection shared with the sandboxed wallpaper provider.
 /// No library index, original paths, titles or transaction files cross this boundary.
@@ -39,7 +40,50 @@ public struct WallpaperSelection: Codable, Equatable, Sendable {
         return value
     }
 
+    // The read-only provider holds a shared lock while presenting frames.
+    // Atomic replacement isolates the next selection, and process exit releases
+    // the lock even if WallpaperAgent kills the provider without invalidation.
+    func holdPlaybackSignal(in directory: URL) -> FileHandle? {
+        guard id != nil, !paused else { return nil }
+        let fd = open(directory.appendingPathComponent(Self.manifest).path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        guard flock(fd, LOCK_SH | LOCK_NB) == 0,
+              let data = try? handle.read(upToCount: 4096),
+              (try? JSONDecoder().decode(Self.self, from: data)) == self else { return nil }
+        return handle
+    }
+
+    public static func isPresentingFrames(in directory: URL) -> Bool {
+        let fd = open(directory.appendingPathComponent(manifest).path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return flock(fd, LOCK_EX | LOCK_NB) == -1 && errno == EWOULDBLOCK
+    }
+
     #if !HIKARI_SYSTEM_WALLPAPER
+    public static func isDesktopSelected(in index: Data, provider: String) -> Bool {
+        guard let root = try? PropertyListSerialization.propertyList(
+            from: index, format: nil
+        ) as? [String: Any] else { return false }
+
+        // Ignore Idle-only selections and the inactive SystemDefault template.
+        func containsDesktop(_ node: [String: Any]) -> Bool {
+            for key in ["Linked", "Desktop"] {
+                guard let entry = node[key] as? [String: Any],
+                      let content = entry["Content"] as? [String: Any],
+                      let choices = content["Choices"] as? [[String: Any]] else { continue }
+                if choices.contains(where: { $0["Provider"] as? String == provider }) { return true }
+            }
+            return node.values.compactMap { $0 as? [String: Any] }.contains(where: containsDesktop)
+        }
+
+        return ["AllSpacesAndDisplays", "Displays", "Spaces"].contains { key in
+            guard let node = root[key] as? [String: Any] else { return false }
+            return containsDesktop(node)
+        }
+    }
+
     /// Keep the publish failure and report only diagnostics from this withdrawal.
     public static func publicationFailureMessage(_ failure: Error, withdraw: () throws -> Error?) -> String {
         let followUp: Error?

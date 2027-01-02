@@ -30,6 +30,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var videoPreparationStates: [UUID: VideoPreparationState] = [:]
 
     @Published private(set) var usesSystemWallpaper = false
+    @Published private(set) var offersSystemWallpaper = false
+    @Published private(set) var systemWallpaperTookOver = false
+    @Published private var systemWallpaperPlaying = false
+    private var systemWallpaperMonitor: Task<Void, Never>?
     private static let systemWallpaperKey = "hikari.systemWallpaper.enabled"
 
     var supportsSystemWallpaper: Bool {
@@ -70,6 +74,10 @@ final class AppModel: ObservableObject {
         return try selection.publish(in: systemWallpaperDirectory, media: media, thumbnail: poster)
     }
 
+    func dismissSystemWallpaperOffer() {
+        offersSystemWallpaper = false
+    }
+
     func setSystemWallpaper(_ enabled: Bool) {
         guard enabled != usesSystemWallpaper, !isApplyingUpdate, !isShuttingDown else { return }
         if enabled {
@@ -90,9 +98,48 @@ final class AppModel: ObservableObject {
         nativeLockSelectionQueue.cancel()
         nativeLockPreparationTasks.values.forEach { $0.cancel() }
         nativeRendererRefreshTask?.cancel()
+        offersSystemWallpaper = false
+        systemWallpaperTookOver = false
+        systemWallpaperPlaying = false
         usesSystemWallpaper = enabled
         UserDefaults.standard.set(enabled, forKey: Self.systemWallpaperKey)
         reconcilePlayback()
+    }
+
+    private func monitorSystemWallpaper(_ enabled: Bool) {
+        guard enabled else {
+            systemWallpaperMonitor?.cancel()
+            systemWallpaperMonitor = nil
+            if systemWallpaperPlaying { systemWallpaperPlaying = false }
+            return
+        }
+        refreshSystemWallpaperPlayback()
+        guard systemWallpaperMonitor == nil else { return }
+        systemWallpaperMonitor = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1), tolerance: .milliseconds(200)) }
+                catch { return }
+                guard let self, !Task.isCancelled else { return }
+                self.refreshSystemWallpaperPlayback()
+            }
+        }
+    }
+
+    private func refreshSystemWallpaperPlayback() {
+        let playing = WallpaperSelection.isPresentingFrames(in: systemWallpaperDirectory)
+        if systemWallpaperPlaying != playing { systemWallpaperPlaying = playing }
+        // A screen saver can also produce live frames. Only hand off the
+        // desktop once macOS has committed the desktop choice as well.
+        guard playing, !systemWallpaperTookOver, !stateMonitor.isScreenLocked,
+              !stateMonitor.isScreenSaverRunning, !stateMonitor.isSleeping else { return }
+        let indexURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/com.apple.wallpaper/Store/Index.plist")
+        guard let index = try? Data(contentsOf: indexURL),
+              WallpaperSelection.isDesktopSelected(
+                in: index, provider: "com.hodadako.Hikari.NativeLocal.Wallpaper"
+              ) else { return }
+        systemWallpaperTookOver = true
+        wallpaperController.closeWindows()
     }
 
     let variant = AppVariant.current
@@ -281,6 +328,12 @@ final class AppModel: ObservableObject {
         nativeLockRecord = nativeLockController.currentRecord()
         let prefersSystemWallpaper = UserDefaults.standard.bool(forKey: Self.systemWallpaperKey)
         usesSystemWallpaper = prefersSystemWallpaper && canEnableSystemWallpaper
+        offersSystemWallpaper = supportsSystemWallpaper && selectedContent != nil
+            && UserDefaults.standard.object(forKey: Self.systemWallpaperKey) == nil
+        if offersSystemWallpaper {
+            // Closing the first-run guide without opting in keeps desktop playback.
+            UserDefaults.standard.set(false, forKey: Self.systemWallpaperKey)
+        }
         var withdrawalError: String?
         // A launch that cannot use the extension must not leave its old export
         // live. Withdrawal does not require a readable library or lock state.
@@ -357,7 +410,7 @@ final class AppModel: ObservableObject {
     }
 
     var isPlaying: Bool {
-        wallpaperController.isPlaying
+        systemWallpaperTookOver ? systemWallpaperPlaying : wallpaperController.isPlaying
     }
 
     var appDisplayName: String { variant.displayName }
@@ -960,6 +1013,7 @@ final class AppModel: ObservableObject {
     func shutdown() {
         guard !isShuttingDown else { return }
         isShuttingDown = true
+        systemWallpaperMonitor?.cancel()
         updateObservation?.cancel()
         playbackObservation?.cancel()
         stateMonitor.stop()
@@ -993,29 +1047,35 @@ final class AppModel: ObservableObject {
     }
 
     private func reconcilePlayback() {
-        // macOS owns both the desktop and lock surfaces. Lock/screen saver events
-        // stop the overlay but must not pause the system's lock screen video.
+        // Publish first. The desktop player stays available until the extension
+        // actually presents the selected movie, including across setup restarts.
         if usesSystemWallpaper {
-            wallpaperController.setContentAvailable(false)
             let policy = PlaybackPolicy(
                 userWantsPlayback: settings.playbackPreference == .playing,
                 pauseOnBattery: settings.pauseOnBattery,
                 isOnBattery: stateMonitor.isOnBattery,
                 hasContent: selectedContent != nil
             )
-            if pauseReasons != policy.pauseReasons { pauseReasons = policy.pauseReasons }
             do {
                 if let cleanupError = try publishSystemWallpaper(enabled: true) {
                     presentedError = cleanupError.localizedDescription
                 }
+                monitorSystemWallpaper(policy.shouldPlay && !stateMonitor.isSleeping)
+                if systemWallpaperTookOver {
+                    if pauseReasons != policy.pauseReasons { pauseReasons = policy.pauseReasons }
+                    return
+                }
             } catch {
+                monitorSystemWallpaper(false)
+                systemWallpaperTookOver = false
                 // Do not silently hide a failed withdrawal when an export
                 // could still be active in System Settings.
                 presentedError = WallpaperSelection.publicationFailureMessage(error) {
                     try publishSystemWallpaper(enabled: false)
                 }
             }
-            return
+        } else {
+            monitorSystemWallpaper(false)
         }
         let mediaURL = selectedMediaURL
         let hasContent = hasPlayableContent
@@ -1288,7 +1348,7 @@ final class AppModel: ObservableObject {
     }
 
     private var hasPlayableContent: Bool {
-        guard !usesSystemWallpaper, let mediaURL = selectedMediaURL else { return false }
+        guard !systemWallpaperTookOver, let mediaURL = selectedMediaURL else { return false }
         return FileManager.default.fileExists(atPath: mediaURL.path)
     }
 
