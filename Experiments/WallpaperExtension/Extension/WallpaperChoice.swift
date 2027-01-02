@@ -32,10 +32,20 @@ struct PreviewWallpaper {
 
     func settingsModel(provider: String) throws -> AnyObject {
         let id = Self.identifier
-        let choiceID = ChoiceID(id: id, descriptor: .init(
-            provider: provider, identifier: id, files: [video], configuration: Data(id.utf8)
-        ))
+        #if HIKARI_SYSTEM_WALLPAPER
+        // The system can build its own preview from the descriptor's file.
+        // Resolve the movie and grid thumbnail from a single committed selection.
+        let selection = SelectionReader.current()
+        let exported = SelectionReader.directory.flatMap { selection?.video(in: $0) }
+        let movie = exported.flatMap { FileManager.default.isReadableFile(atPath: $0.path) ? $0 : nil } ?? video
+        let image = Thumbnail.image(url: SelectionReader.poster(for: selection, fallback: thumbnail))
+        #else
+        let movie = video
         let image = Thumbnail.image(url: poster)
+        #endif
+        let choiceID = ChoiceID(id: id, descriptor: .init(
+            provider: provider, identifier: id, files: [movie], configuration: Data(id.utf8)
+        ))
         let choice = Choice(
             id: choiceID, provider: provider, identifier: id, name: name,
             localizedDescription: "Hikari", thumbnail: image, isDownloaded: true, options: []

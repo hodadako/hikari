@@ -51,17 +51,17 @@ Install Hikari from its latest GitHub release on this Mac. Ask me before selecti
 ## System Wallpaper beta
 
 macOS 15 supports only the default mode. On macOS 26 and 27, you can let macOS play your video as both the wallpaper and screen saver.
-This turns off Hikari’s desktop overlay and automatic Aerial changes for the Lock Screen.
 
-1. Open **Settings → General** in Hikari. If a previous Lock Screen change is still active, choose **Restore Previous Wallpaper**.
-2. Turn on **System Wallpaper** in the same pane.
-3. In macOS System Settings, select **Hikari → Current Hikari Video** in both **Wallpaper** and **Screen Saver**.
+1. Choose **Open Wallpaper Settings…** on first launch. If you choose **Keep Desktop Player**, you can enable **System Wallpaper** later in **Settings → General**. If a previous Lock Screen change is still active, choose **Restore Previous Wallpaper** first.
+2. In **Wallpaper** in System Settings, select **Hikari → Current Hikari Video**. Starting setup suspends automatic Aerial changes. Hikari closes its desktop player once macOS starts playing your video. If playback is paused, the switch waits for playback to resume.
+3. To use the same video as your screen saver, choose **Open Screen Saver Settings…** and select the same item. Selecting only the screen saver keeps Hikari's desktop player active.
 
 **To return to the default mode**, choose a different wallpaper and screen saver in System Settings, then turn off **System Wallpaper** in Hikari. Use the default mode if Hikari is missing from the pickers.
 
 ### Playback and limitations
 
-- System Settings shows a still preview. Playback is silent and macOS may keep showing the last video after Hikari quits.
+- System Settings shows a still of your selected video. If an old preview persists, reopen settings and reselect Hikari. Playback is silent and macOS may keep showing the last video after Hikari quits.
+- The default menu bar icon also shows a sparkle during system wallpaper playback.
 - While Hikari is running, changes to the selected video, pause state, battery settings and scaling take effect in the extension.
 - The extension reads only the selected video and thumbnail through hard links in a dedicated folder. Displays in the same extension process share one player. Portrait videos with rotation metadata play upright.
 - The extension uses private WallpaperExtensionKit interfaces, so behavior may vary by macOS version. Lock Screen transitions, external displays and power use still need testing on physical Macs.

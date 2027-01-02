@@ -130,8 +130,63 @@ private struct GeneralSettingsView: View {
     @State private var favoritesOnly = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var showSetupFirst: Bool {
+        model.offersSystemWallpaper || (model.usesSystemWallpaper && !model.systemWallpaperTookOver)
+    }
+
+    private func openSystemSettings(_ pane: String) {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.\(pane)-Settings.extension"),
+              NSWorkspace.shared.open(url) else {
+            model.presentedError = NSLocalizedString("Open Wallpaper or Screen Saver in System Settings.", comment: "")
+            return
+        }
+    }
+
+    private var systemWallpaperSection: some View {
+        Section("System Wallpaper") {
+            if model.offersSystemWallpaper {
+                Text("Set up System Wallpaper (Beta)")
+                    .font(.headline)
+                Text("Share the selected video and thumbnail with the Hikari extension. Your desktop player will keep running until macOS starts playing the video silently.")
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Button("Open Wallpaper Settings…") {
+                        model.setSystemWallpaper(true)
+                        if model.usesSystemWallpaper { openSystemSettings("Wallpaper") }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!model.canEnableSystemWallpaper || model.selectedContent == nil)
+                    Button("Keep Desktop Player") { model.dismissSystemWallpaperOffer() }
+                }
+            } else {
+                Toggle("Use Hikari Wallpaper Extension (Beta)", isOn: Binding(
+                    get: { model.usesSystemWallpaper }, set: model.setSystemWallpaper
+                ))
+                .disabled(model.isApplyingUpdate || (!model.usesSystemWallpaper && !model.canEnableSystemWallpaper))
+            }
+            if model.usesSystemWallpaper {
+                if !model.systemWallpaperTookOver {
+                    Text("Waiting for macOS to play the selected video. The desktop player will stop automatically.")
+                        .font(.callout)
+                }
+                Text("Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off.")
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Button("Open Wallpaper Settings…") { openSystemSettings("Wallpaper") }
+                    Button("Open Screen Saver Settings…") { openSystemSettings("ScreenSaver") }
+                }
+            } else if model.updateRequiresNativeLockRestore {
+                Text("Restore your previous wallpaper below before switching to the extension.")
+            } else if !model.offersSystemWallpaper {
+                Text("Let macOS display the selected video instead of the desktop player. Only the current movie and thumbnail are shared with the extension.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     var body: some View {
         Form {
+            if showSetupFirst { systemWallpaperSection }
             Section("Library") {
                 HStack(spacing: 8) {
                     HStack(spacing: 6) {
@@ -201,7 +256,7 @@ private struct GeneralSettingsView: View {
                         set: model.setMuted
                     )
                 )
-                .disabled(model.usesSystemWallpaper)
+                .disabled(model.systemWallpaperTookOver)
             }
 
             Section("App Icon") {
@@ -262,28 +317,7 @@ private struct GeneralSettingsView: View {
                 .pickerStyle(.segmented)
             }
 
-            if model.supportsSystemWallpaper {
-                Section("System Wallpaper") {
-                    Toggle("Use Hikari Wallpaper Extension (Beta)", isOn: Binding(
-                        get: { model.usesSystemWallpaper }, set: model.setSystemWallpaper
-                    ))
-                    .disabled(model.isApplyingUpdate || (!model.usesSystemWallpaper && !model.canEnableSystemWallpaper))
-                    if model.usesSystemWallpaper {
-                        Text("Choose Hikari → Current Hikari Video in System Settings for Wallpaper and Screen Saver. The selected video follows your library selection and plays silently. Choose a different system wallpaper before turning this off.")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Button("Open Wallpaper Settings…") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") {
-                                NSWorkspace.shared.open(url)
-                            }
-                        }
-                    } else if model.updateRequiresNativeLockRestore {
-                        Text("Restore your previous wallpaper below before switching to the extension.")
-                    } else {
-                        Text("Let macOS display the selected video instead of the desktop player. Only the current movie and thumbnail are shared with the extension.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-            }
+            if model.supportsSystemWallpaper && !showSetupFirst { systemWallpaperSection }
             if !model.usesSystemWallpaper { NativeLockStatusSection(model: model) }
         }
         .formStyle(.grouped)

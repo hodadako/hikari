@@ -15,6 +15,20 @@ final class WallpaperSelectionTests: XCTestCase {
         try fm.removeItem(at: root)
     }
 
+    func testDesktopHandoffRequiresWallpaperRatherThanOnlyScreenSaverOrDefault() throws {
+        let provider = "com.hodadako.Hikari.NativeLocal.Wallpaper"
+        let choice = ["Content": ["Choices": [["Provider": provider]]]]
+        func selected(_ index: [String: Any]) throws -> Bool {
+            let data = try PropertyListSerialization.data(fromPropertyList: index, format: .binary, options: 0)
+            return WallpaperSelection.isDesktopSelected(in: data, provider: provider)
+        }
+        XCTAssertTrue(try selected(["AllSpacesAndDisplays": ["Linked": choice]]))
+        XCTAssertTrue(try selected(["Spaces": ["space": ["Displays": ["screen": ["Desktop": choice]]]]]))
+        XCTAssertFalse(try selected(["SystemDefault": ["Linked": choice], "Displays": ["screen": ["Idle": choice]]]))
+        XCTAssertFalse(try selected(["AllSpacesAndDisplays": ["Desktop": ["Content": ["Choices": [["Provider": "other"]]]]]]))
+        XCTAssertFalse(WallpaperSelection.isDesktopSelected(in: Data(), provider: provider))
+    }
+
     func testSwitchPauseAndDisableKeepLibraryAndRemovePreviousLinks() throws {
         let source = root.appendingPathComponent("source.mov")
         let poster = root.appendingPathComponent("poster.jpg")

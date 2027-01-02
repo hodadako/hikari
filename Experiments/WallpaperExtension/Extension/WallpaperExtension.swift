@@ -167,7 +167,7 @@ private final class WallpaperHandler: NSObject, WallpaperExtensionXPCProtocol {
             // Use the poster already adopted by this surface, not a fresh
             // manifest read that may refer to a different movie.
             guard let thumbnail = ActivePreviews.surfaces[id]?.snapshotThumbnail
-                    ?? WallpaperRuntime.thumbnail(at: wallpaper.thumbnail),
+                    ?? WallpaperRuntime.thumbnail(at: wallpaper.poster),
                   let snapshot = WallpaperRuntime.snapshotResponse(image: thumbnail) else {
                 reply(nil, PreviewError.incompatibleHost)
                 return

@@ -55,6 +55,7 @@ enum PlaybackSmoke {
         }
 
         let player = AVPlayer()
+        func isPresenting() -> Bool { WallpaperSelection.isPresentingFrames(in: root) }
         let playback = WallpaperPlayback(directory: root, fallback: fallback, player: player)
         let preview = WallpaperDisplay(isPreview: true)
         let first = WallpaperDisplay(isPreview: false)
@@ -68,7 +69,7 @@ enum PlaybackSmoke {
         let still = preview.poster
         playback.setActive(true, display: first)
         playback.setActive(true, display: second)
-        guard player.currentItem == nil, first.poster === still, second.poster === still else {
+        guard !isPresenting(), player.currentItem == nil, first.poster === still, second.poster === still else {
             throw Failure(reason: "A paused selection should show the same still without starting a decoder")
         }
 
@@ -76,7 +77,7 @@ enum PlaybackSmoke {
             try publish(WallpaperSelection(id: id, fileExtension: "mov", paused: false, fit: false))
             try await wait(for: "Shared portrait IOSurface on both live displays") {
                 guard let frame = first.layer.contents as? IOSurface else { return false }
-                return frame.width == Int(size.height) && frame.height == Int(size.width)
+                return isPresenting() && frame.width == Int(size.height) && frame.height == Int(size.width)
                     && frame === second.layer.contents as? IOSurface
                     && first.layer.contentsGravity == .resizeAspectFill
             }
@@ -89,26 +90,27 @@ enum PlaybackSmoke {
             }
             try publish(portrait)
             try await wait(for: "Pause and fit without reloading") {
-                player.rate == 0 && player.currentItem === item && second.layer.contentsGravity == .resizeAspect
+                !isPresenting() && player.rate == 0 && player.currentItem === item && second.layer.contentsGravity == .resizeAspect
             }
             playback.setActive(false, display: first)
             try publish(WallpaperSelection(id: id, fileExtension: "mov", paused: false, fit: true))
-            try await wait(for: "Resume the remaining display") { player.currentItem === item && player.rate > 0 }
+            try await wait(for: "Resume the remaining display") { isPresenting() && player.currentItem === item && player.rate > 0 }
             let replacement = WallpaperSelection(id: UUID(), fileExtension: "mp4", paused: false, fit: false)
             try fm.copyItem(at: video, to: replacement.video(in: root)!)
             try publish(replacement)
+            guard !isPresenting() else { throw Failure(reason: "Stale playback after selection change") }
             try await wait(for: "Replace playing portrait with upright movie") {
                 guard let frame = second.layer.contents as? IOSurface else { return false }
-                return frame.width == Int(size.width) && frame.height == Int(size.height)
+                return isPresenting() && frame.width == Int(size.width) && frame.height == Int(size.height)
                     && player.currentItem !== item && second.poster !== still && first.poster === still
             }
             try await wait(for: "Advance before display sleep") { player.currentTime().seconds > 0.6 }
             let beforeSleep = player.currentTime().seconds
             playback.setActive(false, display: second)
-            guard player.currentItem == nil else { throw Failure(reason: "Preview kept a decoder alive") }
+            guard !isPresenting(), player.currentItem == nil else { throw Failure(reason: "Preview kept a decoder alive") }
             playback.setActive(true, display: first)
             try await wait(for: "Reactivated display") {
-                first.layer.contents is IOSurface && first.poster === second.poster
+                isPresenting() && first.layer.contents is IOSurface && first.poster === second.poster
             }
             guard player.currentTime().seconds >= beforeSleep - 0.05 else {
                 throw Failure(reason: "Playback restarted after display sleep")

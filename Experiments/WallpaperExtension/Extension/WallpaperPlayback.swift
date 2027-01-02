@@ -42,6 +42,9 @@ final class WallpaperPlayback {
     private let fallback: URL
     private var selection: WallpaperSelection?
     private var monitor: SelectionMonitor?
+    private var playbackSignal: FileHandle?
+    private var lastFrameTime: CFTimeInterval = 0
+    private var nextSignalAttempt: CFTimeInterval = 0
 
     init(directory: URL?, fallback: URL, player: AVPlayer = AVPlayer()) {
         self.directory = directory
@@ -87,6 +90,8 @@ final class WallpaperPlayback {
     private func refreshSelection() {
         let next = directory.flatMap(WallpaperSelection.read(in:))
         guard next != selection else { return }
+        playbackSignal = nil
+        nextSignalAttempt = 0
         let changed = next?.id != selection?.id || next?.fileExtension != selection?.fileExtension
         selection = next
         paused = next?.paused ?? true
@@ -192,6 +197,10 @@ final class WallpaperPlayback {
     }
 
     private func stopPlayback() {
+        #if HIKARI_SYSTEM_WALLPAPER
+        playbackSignal = nil
+        nextSignalAttempt = 0
+        #endif
         tick?.invalidate()
         tick = nil
         player.pause()
@@ -209,7 +218,11 @@ final class WallpaperPlayback {
 
     private func showFrame() {
         guard let output else { return }
-        let time = output.itemTime(forHostTime: CACurrentMediaTime())
+        let now = CACurrentMediaTime()
+        #if HIKARI_SYSTEM_WALLPAPER
+        if now - lastFrameTime > 3 { playbackSignal = nil }
+        #endif
+        let time = output.itemTime(forHostTime: now)
         guard output.hasNewPixelBuffer(forItemTime: time),
               let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil),
               let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { return }
@@ -219,6 +232,13 @@ final class WallpaperPlayback {
             display.layer.contents = surface
         }
         CATransaction.commit()
+        #if HIKARI_SYSTEM_WALLPAPER
+        lastFrameTime = now
+        if playbackSignal == nil, now >= nextSignalAttempt, let directory {
+            playbackSignal = selection?.holdPlaybackSignal(in: directory)
+            nextSignalAttempt = now + 1
+        }
+        #endif
         if presentedFrames < 30 {
             presentedFrames += 1
             if presentedFrames == 30 {
