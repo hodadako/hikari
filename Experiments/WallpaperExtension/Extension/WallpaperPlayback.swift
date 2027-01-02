@@ -87,11 +87,25 @@ final class WallpaperPlayback {
     }
 
     #if HIKARI_SYSTEM_WALLPAPER
+    private func signalIsCurrent(_ signal: FileHandle) -> Bool {
+        guard let directory else { return false }
+        let manifest = directory.appendingPathComponent(WallpaperSelection.manifest)
+        var held = stat()
+        var current = stat()
+        return fstat(signal.fileDescriptor, &held) == 0 && lstat(manifest.path, &current) == 0
+            && held.st_dev == current.st_dev && held.st_ino == current.st_ino
+    }
+
     private func refreshSelection() {
         let next = directory.flatMap(WallpaperSelection.read(in:))
-        guard next != selection else { return }
+        // A rapid pause/resume can replace the manifest twice before the
+        // directory event arrives, leaving equal values on a different inode.
+        if next == selection {
+            guard let signal = playbackSignal, !signalIsCurrent(signal) else { return }
+        }
         playbackSignal = nil
         nextSignalAttempt = 0
+        guard next != selection else { return }
         let changed = next?.id != selection?.id || next?.fileExtension != selection?.fileExtension
         selection = next
         paused = next?.paused ?? true

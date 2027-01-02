@@ -74,7 +74,8 @@ enum PlaybackSmoke {
         }
 
         if CommandLine.arguments.contains("--play") {
-            try publish(WallpaperSelection(id: id, fileExtension: "mov", paused: false, fit: false))
+            let playing = WallpaperSelection(id: id, fileExtension: "mov", paused: false, fit: false)
+            try publish(playing)
             try await wait(for: "Shared portrait IOSurface on both live displays") {
                 guard let frame = first.layer.contents as? IOSurface else { return false }
                 return isPresenting() && frame.width == Int(size.height) && frame.height == Int(size.width)
@@ -83,6 +84,13 @@ enum PlaybackSmoke {
             }
             guard let item = player.currentItem, (preview.layer.contents as AnyObject?) === still else {
                 throw Failure(reason: "The preview must stay on its poster")
+            }
+            // Both writes run before the main queue can process either event.
+            try publish(portrait)
+            try publish(playing)
+            guard !isPresenting() else { throw Failure(reason: "New manifest inherited a stale signal") }
+            try await wait(for: "Reacquire signal after coalesced pause and resume") {
+                isPresenting() && player.currentItem === item
             }
             try await wait(for: "Approach end of short movie") { item.currentTime().seconds > 1.5 }
             try await wait(for: "Loop without replacing the current item") {
